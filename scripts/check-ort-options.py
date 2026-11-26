@@ -19,7 +19,12 @@ kept) and fails on:
      CANN, WebGPU, SNPE, Vitis AI, Azure, JS and the generic append-execution-provider forms.
 Allow-list (key -> the only accepted value):
   session.load_model_format = ONNX · session.allow_released_opsets_only = 1 · session.intra_op.allow_spinning = 0
-Changing the allow-list or the "never" list is a change of ADR 0012 and needs its review.
+Test-only allow-list, accepted only in a test source set (the directory right below the first `src` of the path has
+"Test" in its name, e.g. src/jvmTest/, src/commonTest/, src/androidHostTest/), refused everywhere else (every main
+source set such as src/commonMain/, src/androidMain/, src/iosMain/, src/jvmMain/, and every path outside src/):
+  mlas.disable_kleidiai = 1 (the JVM test runtime turns off the KleidiAI matrix kernels of the runtime's math library,
+  so that exact golden values do not depend on the CPU running the tests; the library keeps the default kernels)
+Changing the allow-list, the test-only allow-list or the "never" list is a change of ADR 0012 and needs its review.
 
 Usage: check-ort-options.py [root]   (default: the git-tracked files of the current repository; with a root, every
        file under it)
@@ -35,6 +40,11 @@ ALLOWED = {
     "session.allow_released_opsets_only": "1",
     "session.intra_op.allow_spinning": "0",
 }
+# Keys accepted only in test source sets (see is_test_source); refused in every other file.
+TEST_ONLY = {
+    "mlas.disable_kleidiai": "1",
+}
+TEST_SOURCE_SET = re.compile(r"^[^/]*Test[^/]*$")
 SOURCE_EXT = (".kt", ".kts", ".java", ".swift", ".m", ".mm", ".h", ".c", ".cc", ".cpp", ".hpp")
 KEY_LIKE = re.compile(r"^(?:session|ep|optimization|mlas|memory)\.[A-Za-z0-9_.]+$")
 # Calls that set a configuration entry; group 1 is the argument text up to the closing parenthesis (one level).
@@ -146,7 +156,26 @@ def call_arguments(code: str, start: int) -> list:
     return args
 
 
+def is_test_source(rel: str) -> bool:
+    """True when the directory right below the first `src` component of [rel] is a test source set (has "Test" in
+    its name, e.g. faceblur/src/jvmTest/...). Only the first `src` counts, so a `src/xTest/` folder nested inside a
+    main source set is still main code."""
+    parts = rel.replace(os.sep, "/").split("/")
+    if "src" not in parts:
+        return False
+    i = parts.index("src")
+    return i + 1 < len(parts) - 1 and TEST_SOURCE_SET.match(parts[i + 1]) is not None
+
+
+def refusal(key: str) -> str:
+    """Why [key] is refused in a file where only [ALLOWED] applies."""
+    if key in TEST_ONLY:
+        return f"configuration key '{key}' is allowed only in test source sets (src/*Test*/), not in main code"
+    return f"configuration key '{key}' is not on the allow-list"
+
+
 def check_file(path: str, rel: str) -> list:
+    allowed = dict(ALLOWED, **TEST_ONLY) if is_test_source(rel) else ALLOWED
     try:
         with open(path, encoding="utf-8") as fh:
             code = strip_comments(fh.read())
@@ -164,16 +193,16 @@ def check_file(path: str, rel: str) -> list:
         where = f"{rel}:{line_of(m.start())}"
         if key is None:
             problems.append(f"{where}: configuration key is not a string literal (cannot be checked)")
-        elif key not in ALLOWED:
-            problems.append(f"{where}: configuration key '{key}' is not on the allow-list")
+        elif key not in allowed:
+            problems.append(f"{where}: {refusal(key)}")
         elif value is None:
             problems.append(f"{where}: value of '{key}' is not a string literal (cannot be checked)")
-        elif value != ALLOWED[key]:
-            problems.append(f"{where}: '{key}' must be set to '{ALLOWED[key]}', not '{value}'")
+        elif value != allowed[key]:
+            problems.append(f"{where}: '{key}' must be set to '{allowed[key]}', not '{value}'")
     for m in STRING.finditer(code):
         text = m.group(1)
-        if KEY_LIKE.match(text) and text not in ALLOWED:
-            problems.append(f"{rel}:{line_of(m.start())}: configuration key literal '{text}' is not on the allow-list")
+        if KEY_LIKE.match(text) and text not in allowed:
+            problems.append(f"{rel}:{line_of(m.start())}: {refusal(text).replace('key', 'key literal', 1)}")
     for pattern, what in NEVER:
         for m in pattern.finditer(code):
             problems.append(f"{rel}:{line_of(m.start())}: never-call '{m.group(0).rstrip('( ')}' ({what})")
@@ -218,7 +247,7 @@ def main(argv: list) -> int:
               file=sys.stderr)
         return 1
     print(f"check-ort-options: PASS - {checked} source files: only allow-listed configuration keys with their "
-          "required values, no never-call")
+          "required values (test-only keys only in test source sets), no never-call")
     return 0
 
 

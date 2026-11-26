@@ -468,6 +468,15 @@ still going at the limit fails with `ModelRejected[TIMEOUT]` (a new session open
 timeout: `ModelOutputInvalid[RUN_TIMEOUT]`), also when the runtime never returns; a session it returns later is
 closed and never used. A model can still exhaust memory at creation; that part stays a documented residual.
 
+**Amendment (JVM test runtime).** The JVM runner of the tests and tools (not published) also sets
+`mlas.disable_kleidiai` = `1`: on CPUs with the Arm SME extension the runtime's math library otherwise picks other
+matrix kernels, so exact box coordinates, and the golden values recorded from them, would depend on the computer that
+runs the tests. The grep gate accepts this key, with exactly this value, only in test source sets (a directory
+`src/*Test*/`) and refuses it in every main source set and every other path: the library's Android and iOS bindings
+keep the runtime's default kernels. A JVM test runs the public fixtures with the default kernels as well and checks
+that the same number of faces is found and that every pixel inside each face box found with the key set is covered
+by an opaque mask in the output made with the default kernels, for every mask style.
+
 What the library does **not** check (the developer's responsibility):
 - **Operators.** There is no operator allow-list and no domain, IR or opset window. Any model that the runtime
   loads with its built-in operators is accepted, and an operator the runtime lacks fails at step 5.

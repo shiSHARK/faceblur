@@ -473,7 +473,41 @@ ort_plant ORT-options-qnn 1 'o.addQnn(mapOf())'
 ort_plant ORT-options-cuda 1 'o.addCUDA(0)'
 ort_plant ORT-options-generic-provider 1 'o.appendExecutionProvider("XNNPACK", mapOf())'
 ort_plant ORT-options-string-not-a-key 0 'val s = "session ended"; val u = "https://example.invalid/ep.html"'
+# Test-only key mlas.disable_kleidiai = 1: accepted in test source sets (src/*Test*/), refused in every main source set
+# and every path outside src/ (also as a bare literal, and in a src/xTest/ folder nested inside a main source set).
+k_set='o.addConfigEntry("mlas.disable_kleidiai", "1")'
+ort_plant ORT-options-kleidiai-jvmTest 0 "$k_set"
+ort_plant ORT-options-kleidiai-jvmTest-literal 0 'val m = mapOf("mlas.disable_kleidiai" to "1")'
+ort_plant ORT-options-kleidiai-jvmTest-value-0 1 'o.addConfigEntry("mlas.disable_kleidiai", "0")'
+ort_plant ORT-options-kleidiai-jvmTest-non-literal-value 1 'o.addConfigEntry("mlas.disable_kleidiai", v)'
 rm "$d/Runner.kt"
+k_ok='test-only keys only in test source sets'
+k_no="configuration key 'mlas.disable_kleidiai' is allowed only in test source sets"
+k_lit_no="configuration key literal 'mlas.disable_kleidiai' is allowed only in test source sets"
+# kleidiai_at <id> <expected exit> <reason> <directory> <Kotlin line>: one file in <directory>, checked from its root
+kleidiai_at() {
+    mkdir -p "$4"
+    printf 'package x\n%s\nfun extra(o: OrtSession.SessionOptions) {\n    %s\n}\n' "$ort_ok" "$5" > "$4/Runner.kt"
+    expect_reason "$1" "$2" "$3" python3 -I "$here/check-ort-options.py" "${4%%/*}"
+    rm "$4/Runner.kt"
+}
+kleidiai_at ORT-options-kleidiai-commonTest 0 "$k_ok" faceblur/src/commonTest/kotlin/x "$k_set"
+kleidiai_at ORT-options-kleidiai-androidHostTest 0 "$k_ok" faceblur/src/androidHostTest/kotlin/x "$k_set"
+kleidiai_at ORT-options-kleidiai-androidDeviceTest 0 "$k_ok" faceblur/src/androidDeviceTest/kotlin/x "$k_set"
+kleidiai_at ORT-options-kleidiai-commonMain 1 "$k_no" faceblur/src/commonMain/kotlin/x "$k_set"
+kleidiai_at ORT-options-kleidiai-androidMain 1 "$k_no" faceblur/src/androidMain/kotlin/x "$k_set"
+kleidiai_at ORT-options-kleidiai-iosMain 1 "$k_no" faceblur/src/iosMain/kotlin/x "$k_set"
+kleidiai_at ORT-options-kleidiai-jvmMain 1 "$k_no" faceblur/src/jvmMain/kotlin/x "$k_set"
+kleidiai_at ORT-options-kleidiai-jvmMain-literal 1 "$k_lit_no" faceblur/src/jvmMain/kotlin/x \
+    'val m = mapOf("mlas.disable_kleidiai" to "1")'
+kleidiai_at ORT-options-kleidiai-nested-test-folder-in-main 1 "$k_no" faceblur/src/jvmMain/kotlin/src/xTest/y "$k_set"
+kleidiai_at ORT-options-kleidiai-outside-src 1 "$k_no" tools/Test/x "$k_set"
+kleidiai_at ORT-options-kleidiai-sample-app-main 1 "$k_no" samples/android/src/main/kotlin/x "$k_set"
+printf 'package x\n%s\nfun extra(o: OrtSession.SessionOptions) {\n    %s\n}\n' "$ort_ok" "$k_set" \
+    > faceblur/src/commonMain/kotlin/x/Runner.kt
+git add faceblur/src/commonMain/kotlin/x/Runner.kt
+expect_reason ORT-options-kleidiai-commonMain-tracked-files 1 "$k_no" python3 -I "$here/check-ort-options.py"
+git rm -q -f faceblur/src/commonMain/kotlin/x/Runner.kt
 printf '// SPDX-License-Identifier: Apache-2.0\nfunc o(_ s: ORTSessionOptions) throws {\n    try s.addConfigEntry(withKey: "session.load_model_format", value: "ONNX")\n    try s.appendXnnpackExecutionProvider(with: x)\n}\n' > Sources/G/Glue.swift
 expect ORT-options-swift-positive 0 python3 -I "$here/check-ort-options.py" Sources
 printf '// SPDX-License-Identifier: Apache-2.0\nfunc o(_ s: ORTSessionOptions) throws {\n    try s.appendCoreMLExecutionProvider(with: x)\n}\n' > Sources/G/Glue.swift
@@ -482,6 +516,8 @@ printf '// SPDX-License-Identifier: Apache-2.0\nfunc o(_ s: ORTSessionOptions) t
 expect ORT-options-swift-custom-ops-pointer 1 python3 -I "$here/check-ort-options.py" Sources
 printf '// SPDX-License-Identifier: Apache-2.0\nfunc o(_ s: ORTSessionOptions) throws {\n    try s.addConfigEntry(withKey: "session.allow_released_opsets_only", value: "0")\n}\n' > Sources/G/Glue.swift
 expect ORT-options-swift-wrong-value 1 python3 -I "$here/check-ort-options.py" Sources
+printf '// SPDX-License-Identifier: Apache-2.0\nfunc o(_ s: ORTSessionOptions) throws {\n    try s.addConfigEntry(withKey: "mlas.disable_kleidiai", value: "1")\n}\n' > Sources/G/Glue.swift
+expect_reason ORT-options-swift-kleidiai 1 "$k_no" python3 -I "$here/check-ort-options.py" Sources
 rm Sources/G/Glue.swift
 printf '// SPDX-License-Identifier: Apache-2.0\nvoid o(ORTSessionOptions *s) { NSError *e; [s addConfigEntryWithKey:@"session.allow_released_opsets_only" value:@"1" error:&e]; }\n' > Sources/G/Glue.m
 expect ORT-options-objc-positive 0 python3 -I "$here/check-ort-options.py" Sources
