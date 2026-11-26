@@ -39,10 +39,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   `RunOptions.setTerminate` and reported as [SessionTimeout];
  * - runtime exceptions never leave: they become typed failures without a cause.
  * Telemetry is switched off here and by the ORT_DISABLE_TELEMETRY environment variable that the build sets.
+ * The KleidiAI matrix kernels of the runtime's math library are off by default (see [lockedOptions]); the library's
+ * own bindings keep them, so [KleidiAiMaskJvmTest] also runs with them on.
  */
 internal class OrtModelRuntime(
     /** Value of ORT_DISABLE_TELEMETRY; a parameter only so that the guard can be tested. */
     private val telemetryVariable: String? = System.getenv("ORT_DISABLE_TELEMETRY"),
+    /**
+     * True (the default of every test): `mlas.disable_kleidiai` = `1`. False only for the test that compares the
+     * runtime's default kernels with the kernels the golden values were recorded with.
+     */
+    private val disableKleidiAi: Boolean = true,
 ) : ModelRuntime {
     var sessionsOpened = 0
         private set
@@ -84,7 +91,7 @@ internal class OrtModelRuntime(
         // The runtime's math library picks other matrix kernels on CPUs with the Arm SME extension, so the model's
         // outputs, and the exact golden values recorded from them, would depend on the computer running the tests.
         // The JVM runtime only runs tests and tools; this keeps their results the same on every Mac.
-        o.addConfigEntry("mlas.disable_kleidiai", "1")
+        if (disableKleidiAi) o.addConfigEntry("mlas.disable_kleidiai", "1")
         o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         o.setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL)
         if (threads > 0) o.setIntraOpNumThreads(threads)

@@ -11,6 +11,7 @@ jvmTest io.github.shishark.faceblur.jvm.GoldenOutputJvmTest
 jvmTest io.github.shishark.faceblur.jvm.JvmBoundaryTest.detectOnlyFindsTwoFacesAndLeavesTheImageUnchanged
 jvmTest io.github.shishark.faceblur.jvm.JvmBoundaryTest.theOrtRunnerRefusesToStartWithoutTheTelemetryVariable
 jvmTest io.github.shishark.faceblur.jvm.JvmModelFileTest.theReportsCarryTheRealVersions
+jvmTest io.github.shishark.faceblur.jvm.KleidiAiMaskJvmTest
 jvmTest io.github.shishark.faceblur.jvm.MaskStageJvmTest.theLargestSmoothFillGridOnThePublicFixturesStaysBelowTheCap
 jvmTest io.github.shishark.faceblur.jvm.MaskStageJvmTest.theWorkingAreaOfTheFixturesIsReportedForTheRecord
 jvmTest io.github.shishark.faceblur.jvm.PipelineSkeletonTest.aPinnedModelIsCheckedBeforeTheParserAndTheRuntimeSeeIt

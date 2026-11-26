@@ -37,26 +37,9 @@ class GoldenOutputJvmTest {
         }
     }
 
-    private val fixtures: List<String> =
-        (Fixtures.testdata.resolve("pd").list() ?: emptyArray()).filter { it.endsWith(".png") }.sorted()
-            .map { "pd/$it" }
+    private val fixtures: List<String> = GoldenImages.fixtures
 
-    /** Six fixtures side by side, three per row (each 640 × 640). */
-    private fun composite(): IntArrayPixels {
-        val parts = fixtures.take(6).map { Fixtures.image(it) }
-        val out = IntArrayPixels(1920, 1280)
-        for ((k, p) in parts.withIndex()) {
-            val row = IntArray(p.width)
-            for (y in 0 until p.height) {
-                p.readPixels(0, y, p.width, 1, row)
-                out.writePixels((k % 3) * 640, (k / 3) * 640 + y, p.width, 1, row)
-            }
-        }
-        return out
-    }
-
-    private fun images(): List<Pair<String, () -> IntArrayPixels>> =
-        fixtures.map { f -> f to { Fixtures.image(f) } } + ("composite 1920x1280" to ::composite)
+    private fun images(): List<Pair<String, () -> IntArrayPixels>> = GoldenImages.images()
 
     private fun actual(): Map<String, String> {
         val model = TestModels.yunet()
@@ -189,4 +172,30 @@ class GoldenOutputJvmTest {
             "masked SOLID" to "631950837b4175a7760b2d08772ce5fdad1164e48e7ce7905025b6c32a119df4",
         )
     }
+}
+
+/** The images of the golden output test: every public fixture (`testdata/pd`) and one composite of six of them. */
+internal object GoldenImages {
+    /** The public fixtures, sorted by name (paths relative to `testdata`). */
+    val fixtures: List<String> =
+        (Fixtures.testdata.resolve("pd").list() ?: emptyArray()).filter { it.endsWith(".png") }.sorted()
+            .map { "pd/$it" }
+
+    /** Six fixtures side by side, three per row (each 640 × 640). */
+    fun composite(): IntArrayPixels {
+        val parts = fixtures.take(6).map { Fixtures.image(it) }
+        val out = IntArrayPixels(1920, 1280)
+        for ((k, p) in parts.withIndex()) {
+            val row = IntArray(p.width)
+            for (y in 0 until p.height) {
+                p.readPixels(0, y, p.width, 1, row)
+                out.writePixels((k % 3) * 640, (k / 3) * 640 + y, p.width, 1, row)
+            }
+        }
+        return out
+    }
+
+    /** Name and a fresh copy of every image, the fixtures first, then the composite. */
+    fun images(): List<Pair<String, () -> IntArrayPixels>> =
+        fixtures.map { f -> f to { Fixtures.image(f) } } + ("composite 1920x1280" to ::composite)
 }
