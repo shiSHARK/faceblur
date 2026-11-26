@@ -81,6 +81,10 @@ internal class OrtModelRuntime(
         o.addConfigEntry("session.load_model_format", "ONNX")
         o.addConfigEntry("session.allow_released_opsets_only", "1")
         o.addConfigEntry("session.intra_op.allow_spinning", "0")
+        // The runtime's math library picks other matrix kernels on CPUs with the Arm SME extension, so the model's
+        // outputs, and the exact golden values recorded from them, would depend on the computer running the tests.
+        // The JVM runtime only runs tests and tools; this keeps their results the same on every Mac.
+        o.addConfigEntry("mlas.disable_kleidiai", "1")
         o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         o.setSessionLogLevel(OrtLoggingLevel.ORT_LOGGING_LEVEL_FATAL)
         if (threads > 0) o.setIntraOpNumThreads(threads)
