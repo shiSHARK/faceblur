@@ -307,7 +307,7 @@ tasks.register<GenerateHeicFixture>("generateHeicFixture") {
         "checks its SHA-256."
     script.set(heicToolsDir.file("build_heic_fixture.sh"))
     generatorSources.from(heicToolsDir.file("heic_fixture.swift"), heicToolsDir.file("heic_fixture_png.py"))
-    sha256.set("972349db7acfdeb756cf3d32bc1afb1d4105207491dcb09be5b8ad81c6c25be2")
+    sha256.set("2391a28431fb4e7b8839040a141b94490dc8b585b06674d0ab93663d9a38a121")
     outputFile.set(rootProject.layout.buildDirectory.file("test-fixtures/heic/$heicFixtureName"))
     // Never up to date: the file is regenerated and re-checked in every run, so a stale or edited file cannot pass.
     outputs.upToDateWhen { false }
