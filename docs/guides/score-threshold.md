@@ -138,3 +138,25 @@ count and the summed working-area limits apply, and they fail as `InvalidConfigu
   so medium-size faces may be missed between the tile passes and the whole-photo pass. Measure with faceblur-eval.
 - For photos, pass `detect` and `maskInPlace` the image at a long side of at least 3,500 px (or its own size if it is
   smaller) and scale down only after masking; detection quality depends on the face size in pixels.
+- `TILES_SKIPPED_LARGE_FACE` (in the warnings of each result, with `tilePassesSkipped = true`): the opt-in tile skip
+  below skipped this photo's tile passes. Show it to the user.
+
+## Opt-in: skip the tile passes on a large face (weakens protection)
+
+Off by default. `FaceMaskerConfig(largeFaceTileSkip = LargeFaceTileSkip(minScore = ...))` (Swift:
+`FaceMaskerConfiguration(largeFaceTileSkip: try LargeFaceTileSkip(minScore: ...))`) makes a close portrait faster:
+when the whole-photo pass finds a face whose own score is at least `minScore` and whose box, clipped to the image,
+covers at least `minFaceArea` of the image area (0.25 to 1.0, default 0.30), no tile pass runs.
+
+What is lost: when it triggers, only the whole-photo pass runs, so smaller faces (for example people in the
+background) that only the tile passes would find stay unmasked. At a 3,500 px working size and a 640 px model input,
+the whole-photo pass needs faces of about 57 px or more (an estimate from the tile geometry: about 10.5 px in the model
+input × 3,500 / 640). A false large face with a high score also turns the tile passes off. Every result says when it
+happened (`tilePassesSkipped` on `Detection`, `MaskResult` and `FileResult`, and the warning
+`TILES_SKIPPED_LARGE_FACE`): show it to the user, so that they check the photo for other people.
+
+`minScore` has no default and must be at least the profile's `scoreThreshold` (and below 1); otherwise creating the
+masker fails with `InvalidConfiguration` (`minScore`). It does not move with the threshold, so a lower threshold
+still never removes or shrinks a mask. Choose it, and decide whether to use the option at all, with faceblur-eval on
+your own photos. A photo that fits the model input needs no tiles and is not affected; `PlanMasker` and calls that
+apply a given plan detect nothing and never report it.

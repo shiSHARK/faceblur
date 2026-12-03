@@ -65,6 +65,7 @@ public fun FaceMasker.detect(bitmap: Bitmap, cancellation: CancellationToken? = 
         found.warnings,
         found.parts,
         found.covers,
+        tilePassesSkipped = found.tilePassesSkipped,
     )
 }
 
@@ -153,7 +154,7 @@ public fun FaceMasker.maskInPlace(bitmap: Bitmap, cancellation: CancellationToke
 }
 
 private fun MaskResult.withGainMapRemoved(removed: Boolean): MaskResult =
-    if (!removed) this else MaskResult(width, height, faces, masks, timings, true, warnings)
+    if (!removed) this else MaskResult(width, height, faces, masks, timings, true, warnings, tilePassesSkipped)
 
 /**
  * File mode for a `Uri`: finds the faces in the image at [source] and writes nothing. Blocks; call off the main

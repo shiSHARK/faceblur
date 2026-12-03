@@ -141,8 +141,11 @@ class FileModeTypesTest {
         assertEquals(detection(640, 480, outputWidth = 320, outputHeight = 240).hashCode(), scaled.hashCode())
         assertNotEquals(inMemory, scaled)
         assertNotEquals(detection(640, 480, outputWidth = 320, outputHeight = 239), scaled)
+        assertFalse(scaled.tilePassesSkipped)
+        assertNotEquals(detection(640, 480, outputWidth = 320, outputHeight = 240, skipped = true), scaled)
         assertEquals(
-            "Detection(width=640, height=480, outputWidth=320, outputHeight=240, faces=1, timings=$TIMINGS)",
+            "Detection(width=640, height=480, outputWidth=320, outputHeight=240, faces=1, timings=$TIMINGS, " +
+                "tilePassesSkipped=false)",
             scaled.toString(),
         )
         // The plan stays in working-image pixels, whatever the output size.
@@ -183,11 +186,13 @@ class FileModeTypesTest {
         assertNotEquals(fileResult(listOf(BOX), listOf(), listOf("SMALL_INPUT")), r)
         assertNotEquals(fileResult(listOf(BOX), same.masks, listOf("SMALL_INPUT"), outputBytes = 1L), r)
         assertNotEquals(fileResult(listOf(BOX), same.masks, listOf("SMALL_INPUT"), gainMap = false), r)
+        assertNotEquals(fileResult(listOf(BOX), same.masks, listOf("SMALL_INPUT"), skipped = true), r)
+        assertFalse(r.tilePassesSkipped)
         assertNotEquals<Any>("FileResult", r)
 
         assertEquals(
             "FileResult(width=3500, height=2625, sourceWidth=4000, sourceHeight=3000, outputWidth=1000, " +
-                "outputHeight=750, outputBytes=123456, faces=1, masks=1, timings=$TIMINGS)",
+                "outputHeight=750, outputBytes=123456, faces=1, masks=1, timings=$TIMINGS, tilePassesSkipped=false)",
             r.toString(),
         )
     }
@@ -259,6 +264,7 @@ class FileModeTypesTest {
             timings,
             false,
             warnings,
+            false,
         )
     }
 
@@ -268,19 +274,22 @@ class FileModeTypesTest {
         warnings: List<String>,
         outputBytes: Long = 123_456L,
         gainMap: Boolean = true,
-    ) = FileResult(3500, 2625, 4000, 3000, 1000, 750, outputBytes, faces, masks, TIMINGS, gainMap, warnings)
+        skipped: Boolean = false,
+    ) = FileResult(3500, 2625, 4000, 3000, 1000, 750, outputBytes, faces, masks, TIMINGS, gainMap, warnings, skipped)
 
-    private fun detection(w: Int, h: Int, outputWidth: Int = w, outputHeight: Int = h) = Detection(
-        width = w,
-        height = h,
-        faces = listOf(BOX),
-        timings = TIMINGS,
-        hasGainMap = false,
-        masking = MaskingConfig(),
-        warnings = emptyList(),
-        outputWidth = outputWidth,
-        outputHeight = outputHeight,
-    )
+    private fun detection(w: Int, h: Int, outputWidth: Int = w, outputHeight: Int = h, skipped: Boolean = false) =
+        Detection(
+            width = w,
+            height = h,
+            faces = listOf(BOX),
+            timings = TIMINGS,
+            hasGainMap = false,
+            masking = MaskingConfig(),
+            warnings = emptyList(),
+            outputWidth = outputWidth,
+            outputHeight = outputHeight,
+            tilePassesSkipped = skipped,
+        )
 
     private companion object {
         val BOX: FaceBox = FaceBox.create(100f, 100f, 200f, 220f, 0.9f)

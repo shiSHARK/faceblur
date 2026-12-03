@@ -215,7 +215,7 @@ class JvmModelFileTest {
         val source = mutableListOf("SMALL_INPUT")
         val timings = Timings(null, null, 0.0, 1, 0.0, null, 0.0, null)
         val d = Detection(640, 480, emptyList(), timings, false, MaskingConfig(), source)
-        val r = MaskResult(640, 480, emptyList(), emptyList(), timings, false, source)
+        val r = MaskResult(640, 480, emptyList(), emptyList(), timings, false, source, false)
         source += "OTHER"
         source[0] = "CHANGED"
         for (w in listOf(d.warnings, r.warnings)) {

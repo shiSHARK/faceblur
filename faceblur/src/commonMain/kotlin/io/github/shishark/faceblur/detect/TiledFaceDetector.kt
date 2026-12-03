@@ -2,6 +2,7 @@
 package io.github.shishark.faceblur.detect
 
 import io.github.shishark.faceblur.FaceMaskException
+import io.github.shishark.faceblur.LargeFaceTileSkip
 import io.github.shishark.faceblur.geometry.DetectedFace
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -28,6 +29,11 @@ import kotlin.math.roundToInt
  * gets exactly the candidates, in exactly the order, of one engine. A failure of either pass fails the call: the pass
  * still in flight is abandoned (its session retired, never read). A cancellation lets a pass in flight end and drops
  * its result. Without a second engine (null from [secondEngine]) every pass runs on [engine], as before.
+ *
+ * Opt-in tile skip ([largeFaceTileSkip], off when null): when a box of the global pass, clipped to the image, has a
+ * score of at least its `minScore` and covers at least its `minFaceArea` of the image area, the tile passes are not
+ * run ([DetectionOutcome.tilePassesSkipped], one pass). The global pass and the merge are unchanged; with the option
+ * off, or for an image that needs no tiles, detection is exactly as without it.
  */
 internal class TiledFaceDetector(
     private val engine: FaceDetectorEngine,
@@ -43,6 +49,8 @@ internal class TiledFaceDetector(
     private val secondEngine: (() -> FaceDetectorEngine?)? = null,
     /** Test seam: sees every candidate as it enters the merge input (box, score, cut), in merge-input order. */
     private val mergeInputObserver: ((DetectedFace, Boolean) -> Unit)? = null,
+    /** The opt-in tile skip on a large face ([io.github.shishark.faceblur.FaceMaskerConfig.largeFaceTileSkip]); null: off. */
+    private val largeFaceTileSkip: LargeFaceTileSkip? = null,
 ) {
     private val tileWidth: Int get() = engine.inputWidth
     private val tileHeight: Int get() = engine.inputHeight
@@ -79,8 +87,16 @@ internal class TiledFaceDetector(
         }
         val candidates = MergeCandidates(config.maxMergeCandidates)
         checkCancelled()
-        runPass(image, intArrayOf(0, 0, w, h), isTile = false, candidates)
-        searchTiles(image, planTiles(w, h), candidates)
+        val skip = largeFaceTileSkip
+        var largeFace = false
+        runPass(image, intArrayOf(0, 0, w, h), isTile = false) { f, cut ->
+            addCandidate(candidates, f, cut)
+            if (skip != null && !largeFace && skip.triggers(f, w, h)) largeFace = true
+        }
+        val tiles = planTiles(w, h)
+        // Only a photo that has tiles can skip them; one that fits the model input is unchanged (and not reported).
+        val skipped = largeFace && tiles.isNotEmpty()
+        if (!skipped) searchTiles(image, tiles, candidates)
         val count = candidates.size
         val merged =
             timed(stageClock, "merge") {
@@ -109,13 +125,14 @@ internal class TiledFaceDetector(
         val covers = merged.covers.mapNotNullTo(HashSet()) { newIndex[it].takeIf { f -> f >= 0 } }
         return DetectionOutcome(
             faces,
-            passes.toInt(),
+            if (skipped) 1 else passes.toInt(),
             parts,
             covers,
             count,
             merged.pairChecks,
             merged.work,
             engine.nmsWork,
+            skipped,
         )
     }
 

@@ -71,6 +71,9 @@ import kotlin.time.TimeSource
  * with `RUN_TIMEOUT`, creation with `ModelRejected` and `TIMEOUT`) until one of them returns. So `TIMEOUT` and
  * `RUN_TIMEOUT` also mean "creation took too long" and "refused at the bound", not only "this model is too slow".
  *
+ * @throws FaceMaskException.InvalidConfiguration (`minScore`) when [FaceMaskerConfig.largeFaceTileSkip] is set with a
+ * [LargeFaceTileSkip.minScore] below the profile's [DetectorProfile.scoreThreshold]; checked before any session is
+ * opened.
  * @throws FaceMaskException.RuntimeUnavailable when no ONNX Runtime binding is installed for this platform or a
  * required session option cannot be set.
  * @throws FaceMaskException.ModelRejected when the runtime refuses the model, its view of the inputs and outputs
@@ -122,6 +125,7 @@ public class FaceMasker private constructor(
     public val modelInfo: MaskerModelInfo
 
     init {
+        checkTileSkip(config, profile)
         val first = openSession(model, leadThreads(config), runtime, runLimits)
         current = first
         modelInfo = first.checked.info
@@ -250,6 +254,7 @@ public class FaceMasker private constructor(
             timings(0.0, 0, maskMs, start),
             false,
             emptyList(),
+            false,
         )
     }
 
@@ -304,7 +309,16 @@ public class FaceMasker private constructor(
         val plan = found.toMaskPlan()
         val maskMs = writeNow(image, plan, cancellation, fromModel = true)
         val t = timings(found.timings.detectMs, found.timings.passes, maskMs, start)
-        MaskResult(image.width, image.height, found.faces, plan.masks, t, false, found.warnings)
+        MaskResult(
+            image.width,
+            image.height,
+            found.faces,
+            plan.masks,
+            t,
+            false,
+            found.warnings,
+            found.tilePassesSkipped,
+        )
     }
 
     /**
@@ -632,6 +646,7 @@ public class FaceMasker private constructor(
                 limits,
                 checkCancelled = { checkCancelled(cancellation) },
                 secondEngine = { secondDetectorForCall() },
+                largeFaceTileSkip = config.largeFaceTileSkip,
             )
         secondInCall = false
         val outcome =
@@ -653,11 +668,18 @@ public class FaceMasker private constructor(
             timings(detectMs, outcome.passes, 0.0, start),
             false,
             effectiveMasking,
-            Warnings.forWorkingSide(profile, maxOf(image.width, image.height)),
+            warningsOf(outcome.tilePassesSkipped, maxOf(image.width, image.height)),
             outcome.parts.map { FacePart(it.face, it.rect.let { r -> DetectedFace(r).toFaceBox() }) },
             outcome.covers,
             view = PlanView.viewOf(image),
+            tilePassesSkipped = outcome.tilePassesSkipped,
         )
+    }
+
+    /** The warning codes of a detection: those of the working size, then `TILES_SKIPPED_LARGE_FACE` when skipped. */
+    private fun warningsOf(tilePassesSkipped: Boolean, longSide: Int): List<String> {
+        val forSide = Warnings.forWorkingSide(profile, longSide)
+        return if (tilePassesSkipped) forSide + Warnings.TILES_SKIPPED_LARGE_FACE else forSide
     }
 
     /**
@@ -775,6 +797,20 @@ public class FaceMasker private constructor(
         ): FaceMasker = FaceMasker(config, model, runtime, limits, runLimits)
 
         private fun defaultLimits(model: DetectorModel) = DetectionSettings(minScore = model.profile.scoreThreshold)
+
+        /**
+         * The tile skip's trigger score must be at least the profile's threshold (checked before any session is
+         * opened): it never moves with the threshold, so a lower threshold never removes or shrinks a mask.
+         */
+        private fun checkTileSkip(config: FaceMaskerConfig, profile: DetectorProfile) {
+            val skip = config.largeFaceTileSkip ?: return
+            if (!(skip.minScore >= profile.scoreThreshold)) {
+                throw FaceMaskException.InvalidConfiguration(
+                    "minScore",
+                    "at least the profile's scoreThreshold (${profile.scoreThreshold}) and less than 1",
+                )
+            }
+        }
 
         /**
          * Steps 5-7 of ADR 0012 decision 4: session, runtime view of the inputs and outputs, contract run. The

@@ -205,6 +205,7 @@ internal object FileModeRun {
             d.covers,
             decoded.sizes.output.width,
             decoded.sizes.output.height,
+            tilePassesSkipped = d.tilePassesSkipped,
         ).boundTo(requireNotNull(bound))
     }
 
@@ -294,6 +295,7 @@ internal object FileModeRun {
             t,
             decoded.hasGainMap,
             m.warnings,
+            m.tilePassesSkipped,
         )
     }
 
@@ -315,6 +317,7 @@ internal object FileModeRun {
         val warnings: List<String>,
         val detectMs: Double,
         val passes: Int,
+        val tilePassesSkipped: Boolean,
         val maskMs: Double,
         val scaleMs: Double?,
         val encoded: ByteArray,
@@ -416,6 +419,7 @@ internal object FileModeRun {
             found?.warnings ?: emptyList(),
             found?.timings?.detectMs ?: 0.0,
             found?.timings?.passes ?: 0,
+            found?.tilePassesSkipped ?: false,
             maskMs,
             scaleMs,
             encoded,

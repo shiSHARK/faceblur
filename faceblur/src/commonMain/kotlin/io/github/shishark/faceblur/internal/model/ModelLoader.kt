@@ -243,6 +243,9 @@ internal object YuNetShapes {
 internal object Warnings {
     const val SMALL_INPUT = "SMALL_INPUT"
 
+    /** The opt-in `FaceMaskerConfig.largeFaceTileSkip` skipped this call's tile passes (0.1.3). */
+    const val TILES_SKIPPED_LARGE_FACE = "TILES_SKIPPED_LARGE_FACE"
+
     /**
      * The small-input gap side at the reference working size, from tile geometry (ADR 0012 decision 3): the largest
      * face that lies whole in a tile is about a quarter of the input side s, and the global pass shrinks it to about

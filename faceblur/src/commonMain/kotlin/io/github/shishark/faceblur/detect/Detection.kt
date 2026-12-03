@@ -234,4 +234,9 @@ internal data class DetectionOutcome(
     val mergeWork: Long = 0L,
     /** Diagnostics: in-pass NMS pair checks of this photo (all passes). */
     val nmsWork: Long = 0L,
+    /**
+     * True when the tile passes were skipped because the global pass found a large face
+     * ([io.github.shishark.faceblur.LargeFaceTileSkip]); [passes] is 1 then.
+     */
+    val tilePassesSkipped: Boolean = false,
 )

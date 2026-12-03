@@ -165,6 +165,8 @@ final class io.github.shishark.faceblur/Detection { // io.github.shishark.facebl
         final fun <get-outputHeight>(): kotlin/Int // io.github.shishark.faceblur/Detection.outputHeight.<get-outputHeight>|<get-outputHeight>(){}[0]
     final val outputWidth // io.github.shishark.faceblur/Detection.outputWidth|{}outputWidth[0]
         final fun <get-outputWidth>(): kotlin/Int // io.github.shishark.faceblur/Detection.outputWidth.<get-outputWidth>|<get-outputWidth>(){}[0]
+    final val tilePassesSkipped // io.github.shishark.faceblur/Detection.tilePassesSkipped|{}tilePassesSkipped[0]
+        final fun <get-tilePassesSkipped>(): kotlin/Boolean // io.github.shishark.faceblur/Detection.tilePassesSkipped.<get-tilePassesSkipped>|<get-tilePassesSkipped>(){}[0]
     final val timings // io.github.shishark.faceblur/Detection.timings|{}timings[0]
         final fun <get-timings>(): io.github.shishark.faceblur/Timings // io.github.shishark.faceblur/Detection.timings.<get-timings>|<get-timings>(){}[0]
     final val warnings // io.github.shishark.faceblur/Detection.warnings|{}warnings[0]
@@ -287,7 +289,10 @@ final class io.github.shishark.faceblur/FaceMasker : kotlin/AutoCloseable { // i
 
 final class io.github.shishark.faceblur/FaceMaskerConfig { // io.github.shishark.faceblur/FaceMaskerConfig|null[0]
     constructor <init>(io.github.shishark.faceblur/MaskingConfig = ..., kotlin/Int = ...) // io.github.shishark.faceblur/FaceMaskerConfig.<init>|<init>(io.github.shishark.faceblur.MaskingConfig;kotlin.Int){}[0]
+    constructor <init>(io.github.shishark.faceblur/MaskingConfig = ..., kotlin/Int = ..., io.github.shishark.faceblur/LargeFaceTileSkip?) // io.github.shishark.faceblur/FaceMaskerConfig.<init>|<init>(io.github.shishark.faceblur.MaskingConfig;kotlin.Int;io.github.shishark.faceblur.LargeFaceTileSkip?){}[0]
 
+    final val largeFaceTileSkip // io.github.shishark.faceblur/FaceMaskerConfig.largeFaceTileSkip|{}largeFaceTileSkip[0]
+        final fun <get-largeFaceTileSkip>(): io.github.shishark.faceblur/LargeFaceTileSkip? // io.github.shishark.faceblur/FaceMaskerConfig.largeFaceTileSkip.<get-largeFaceTileSkip>|<get-largeFaceTileSkip>(){}[0]
     final val masking // io.github.shishark.faceblur/FaceMaskerConfig.masking|{}masking[0]
         final fun <get-masking>(): io.github.shishark.faceblur/MaskingConfig // io.github.shishark.faceblur/FaceMaskerConfig.masking.<get-masking>|<get-masking>(){}[0]
     final val onnxThreads // io.github.shishark.faceblur/FaceMaskerConfig.onnxThreads|{}onnxThreads[0]
@@ -301,6 +306,7 @@ final class io.github.shishark.faceblur/FaceMaskerConfig { // io.github.shishark
         constructor <init>() // io.github.shishark.faceblur/FaceMaskerConfig.Builder.<init>|<init>(){}[0]
 
         final fun build(): io.github.shishark.faceblur/FaceMaskerConfig // io.github.shishark.faceblur/FaceMaskerConfig.Builder.build|build(){}[0]
+        final fun largeFaceTileSkip(io.github.shishark.faceblur/LargeFaceTileSkip?): io.github.shishark.faceblur/FaceMaskerConfig.Builder // io.github.shishark.faceblur/FaceMaskerConfig.Builder.largeFaceTileSkip|largeFaceTileSkip(io.github.shishark.faceblur.LargeFaceTileSkip?){}[0]
         final fun masking(io.github.shishark.faceblur/MaskingConfig): io.github.shishark.faceblur/FaceMaskerConfig.Builder // io.github.shishark.faceblur/FaceMaskerConfig.Builder.masking|masking(io.github.shishark.faceblur.MaskingConfig){}[0]
         final fun onnxThreads(kotlin/Int): io.github.shishark.faceblur/FaceMaskerConfig.Builder // io.github.shishark.faceblur/FaceMaskerConfig.Builder.onnxThreads|onnxThreads(kotlin.Int){}[0]
     }
@@ -355,6 +361,8 @@ final class io.github.shishark.faceblur/FileResult { // io.github.shishark.faceb
         final fun <get-sourceHeight>(): kotlin/Int // io.github.shishark.faceblur/FileResult.sourceHeight.<get-sourceHeight>|<get-sourceHeight>(){}[0]
     final val sourceWidth // io.github.shishark.faceblur/FileResult.sourceWidth|{}sourceWidth[0]
         final fun <get-sourceWidth>(): kotlin/Int // io.github.shishark.faceblur/FileResult.sourceWidth.<get-sourceWidth>|<get-sourceWidth>(){}[0]
+    final val tilePassesSkipped // io.github.shishark.faceblur/FileResult.tilePassesSkipped|{}tilePassesSkipped[0]
+        final fun <get-tilePassesSkipped>(): kotlin/Boolean // io.github.shishark.faceblur/FileResult.tilePassesSkipped.<get-tilePassesSkipped>|<get-tilePassesSkipped>(){}[0]
     final val timings // io.github.shishark.faceblur/FileResult.timings|{}timings[0]
         final fun <get-timings>(): io.github.shishark.faceblur/Timings // io.github.shishark.faceblur/FileResult.timings.<get-timings>|<get-timings>(){}[0]
     final val warnings // io.github.shishark.faceblur/FileResult.warnings|{}warnings[0]
@@ -365,6 +373,19 @@ final class io.github.shishark.faceblur/FileResult { // io.github.shishark.faceb
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.shishark.faceblur/FileResult.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.shishark.faceblur/FileResult.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // io.github.shishark.faceblur/FileResult.toString|toString(){}[0]
+}
+
+final class io.github.shishark.faceblur/LargeFaceTileSkip { // io.github.shishark.faceblur/LargeFaceTileSkip|null[0]
+    constructor <init>(kotlin/Float, kotlin/Float = ...) // io.github.shishark.faceblur/LargeFaceTileSkip.<init>|<init>(kotlin.Float;kotlin.Float){}[0]
+
+    final val minFaceArea // io.github.shishark.faceblur/LargeFaceTileSkip.minFaceArea|{}minFaceArea[0]
+        final fun <get-minFaceArea>(): kotlin/Float // io.github.shishark.faceblur/LargeFaceTileSkip.minFaceArea.<get-minFaceArea>|<get-minFaceArea>(){}[0]
+    final val minScore // io.github.shishark.faceblur/LargeFaceTileSkip.minScore|{}minScore[0]
+        final fun <get-minScore>(): kotlin/Float // io.github.shishark.faceblur/LargeFaceTileSkip.minScore.<get-minScore>|<get-minScore>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.shishark.faceblur/LargeFaceTileSkip.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.shishark.faceblur/LargeFaceTileSkip.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.shishark.faceblur/LargeFaceTileSkip.toString|toString(){}[0]
 }
 
 final class io.github.shishark.faceblur/Mask { // io.github.shishark.faceblur/Mask|null[0]
@@ -417,6 +438,8 @@ final class io.github.shishark.faceblur/MaskResult { // io.github.shishark.faceb
         final fun <get-height>(): kotlin/Int // io.github.shishark.faceblur/MaskResult.height.<get-height>|<get-height>(){}[0]
     final val masks // io.github.shishark.faceblur/MaskResult.masks|{}masks[0]
         final fun <get-masks>(): kotlin.collections/List<io.github.shishark.faceblur/Mask> // io.github.shishark.faceblur/MaskResult.masks.<get-masks>|<get-masks>(){}[0]
+    final val tilePassesSkipped // io.github.shishark.faceblur/MaskResult.tilePassesSkipped|{}tilePassesSkipped[0]
+        final fun <get-tilePassesSkipped>(): kotlin/Boolean // io.github.shishark.faceblur/MaskResult.tilePassesSkipped.<get-tilePassesSkipped>|<get-tilePassesSkipped>(){}[0]
     final val timings // io.github.shishark.faceblur/MaskResult.timings|{}timings[0]
         final fun <get-timings>(): io.github.shishark.faceblur/Timings // io.github.shishark.faceblur/MaskResult.timings.<get-timings>|<get-timings>(){}[0]
     final val warnings // io.github.shishark.faceblur/MaskResult.warnings|{}warnings[0]

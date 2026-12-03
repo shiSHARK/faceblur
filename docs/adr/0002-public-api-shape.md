@@ -85,7 +85,7 @@ Forces:
 | Concept | Kotlin / Java | Swift facade | Notes |
 |---|---|---|---|
 | Entry point | `FaceMasker` (class, `AutoCloseable`) | `FaceMasker` (actor) | not `FaceBlur` (module clash), not `FaceAnonymizer` (wording) |
-| Instance settings | `FaceMaskerConfig` | `FaceMaskerConfiguration` (struct) | masking + `onnxThreads` |
+| Instance settings | `FaceMaskerConfig`, `LargeFaceTileSkip` | `FaceMaskerConfiguration`, `LargeFaceTileSkip` (structs) | masking + `onnxThreads` + the opt-in `largeFaceTileSkip` (0.1.3; off by default, weakens protection, see the settings table) |
 | Model source | `ModelSource` (`fromBytes`, `fromFile`) | `ModelSource` (enum: `.data`, `.file`) | ADR 0012 |
 | Model profile | `DetectorProfile`, `DetectionFormat` (`YuNetLayout`, `GenericDetections`), `PixelScaling`, `RowLayout`, `BoxFormat`, `CoordinateSpace`, `ColorOrder`, `TensorLayout` | same names (structs / enums) | declared by the developer, validated by FaceBlur |
 | Loaded model | `DetectorModel` (`load`) | `DetectorModel` (final class) | immutable, shared by all instances |
@@ -564,6 +564,8 @@ DetectorProfile(format, inputWidth, inputHeight, scoreThreshold /* required */, 
                 minMaskExpandX = 1.6, minMaskExpandY = 1.8)
 DetectorModel.load(source, profile, maxModelBytes = 52_428_800)
 FaceMaskerConfig(masking = MaskingConfig(), onnxThreads = 0)
+FaceMaskerConfig(masking = MaskingConfig(), onnxThreads = 0, largeFaceTileSkip = null /* required in this form; 0.1.3 */)
+LargeFaceTileSkip(minScore /* required */, minFaceArea = 0.30)
 MaskingConfig(style = MaskStyle.GRADIENT_OVAL, shape = MaskShape.ELLIPSE, expandX = 1.6, expandY = 1.8,
               feather = 0.10, color = 0xFF7F7F7F)
 FileOptions(maxLongSide = 3500, maxOutputLongSide = 0, maxDecodedPixels = 25_000_000,
@@ -741,6 +743,7 @@ named target factory); whether a Kotlin `@RequiresOptIn` marker is added as well
 | File mode `maxOutputLongSide` (smaller output) | none: it scales only the masked image, after detection and masking at the working size | exposed | 0 (output = working size) | 0, or 64 px and more (ADR 0005 decision 1); a value at or above the working size means no scaling (never upscales) | approved (the owner's addition: the floor applies to detection, not to the output) | masks are opaque at any scale; edge pixels mix the mask only with pixels outside it |
 | `maxDecodedPixels` (limit on the working image); 200 MP source ceiling | none: if the working image would exceed the limit, the call fails with `ImageTooLarge` and writes nothing; it never detects on a smaller image to fit | limit exposed, ceiling fixed | 25 MP / 200 MP | limit 13 MP to 100 MP (above the 12.25 MP of a 3,500 × 3,500 working image) | approved | memory bound. Tests that need large photos at full size raise the limit in their own configuration |
 | Stream-source cap (`maskJpeg`) | none: a longer stream fails with `SourceTooLarge` and writes nothing; it is never truncated or partly decoded | not exposed, fixed | 64 MiB | fixed in 0.1.0 | approved by the owner | memory bound for the only form FaceBlur buffers; path and `Uri` forms are not capped by it |
+| `FaceMaskerConfig.largeFaceTileSkip` (skip the tile passes on a large face) | when it triggers, faces that only the tile passes find stay unmasked; a false large face with a high score turns the tile passes off | approved opt-in | off (`null`) | `minFaceArea` 0.25 to 1.0 (default 0.30) of the image area, computed from the box clipped to the image; `minScore` required, 0 < `minScore` < 1 and at least the profile's `scoreThreshold` (checked when the masker is created) | approved opt-in (owner, 0.1.3); risk documented in KDoc and the score-threshold guide; reported in every result (`tilePassesSkipped`, warning `TILES_SKIPPED_LARGE_FACE`) | speed for close portraits. The trigger uses the box's own score against the fixed `minScore`, not the threshold, so a lower threshold never removes or shrinks a mask (union property, tested with the option on); a threshold-derived trigger would break it. The 0.30 default is an estimate (a box side of about 0.55 of a square frame), not a measurement |
 | `onnxThreads` | none expected (no change to the model or the thresholds) | exposed | 0 (automatic) | 0 to 4 | approved (narrowed from 0 to 8, matching the measured XNNPACK pool of up to 4) | ASSUMPTION, checked by running the reference test with 1 thread and with the automatic setting |
 | JPEG `quality` | none: no face pixel remains inside a mask at any quality | exposed | 90 | 1 to 100 | approved | — |
 | Output format | none (JPEG rebuilt from pixels) | exposed, JPEG only | JPEG | JPEG | decided | ADR 0005 decision 7 |

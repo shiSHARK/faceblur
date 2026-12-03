@@ -117,14 +117,14 @@ constructor(
 }
 
 /**
- * Settings of one [FaceMasker]: how masks look ([masking]) and the ONNX Runtime worker threads ([onnxThreads]).
- * The library's own detection rules (tiling, merging, NMS, mask shift) are fixed and not exposed; the model, its
- * profile and its score threshold are the app's ([DetectorModel]).
+ * Settings of one [FaceMasker]: how masks look ([masking]), the ONNX Runtime worker threads ([onnxThreads]) and the
+ * opt-in [largeFaceTileSkip] (off by default; it weakens protection). The library's own detection rules (tiling,
+ * merging, NMS, mask shift) are fixed and not exposed; the model, its profile and its score threshold are the app's
+ * ([DetectorModel]).
  *
  * @throws FaceMaskException.InvalidConfiguration when a value is outside its range (the exception names it).
  */
 public class FaceMaskerConfig
-@JvmOverloads
 @Throws(FaceMaskException::class)
 constructor(
     /** Mask appearance; default [MaskingConfig]. */
@@ -135,26 +135,50 @@ constructor(
      * gets half of [onnxThreads] rounded up and the second the rest, so 1 keeps a single session with one thread.
      */
     public val onnxThreads: Int = 0,
+    /**
+     * Opt-in, **weakens protection**: skip the tile passes when the whole-photo pass finds one large face (see
+     * [LargeFaceTileSkip] for what is lost); `null` (off) by default. When it triggers, faces that only the tile passes
+     * would find, such as people in the background, stay unmasked; every result reports it
+     * ([Detection.tilePassesSkipped] and the warning `TILES_SKIPPED_LARGE_FACE`), so show it to the user. Its
+     * [LargeFaceTileSkip.minScore] must be at least the profile's [DetectorProfile.scoreThreshold], checked when the
+     * [FaceMasker] is created.
+     */
+    public val largeFaceTileSkip: LargeFaceTileSkip?,
 ) {
+    /** The settings without [largeFaceTileSkip] (off), as in 0.1.2. */
+    @JvmOverloads
+    @Throws(FaceMaskException::class)
+    public constructor(
+        masking: MaskingConfig = MaskingConfig(),
+        onnxThreads: Int = 0,
+    ) : this(masking, onnxThreads, null)
+
     init {
         val inRange = onnxThreads in 0..MAX_THREADS
         if (!inRange) throw FaceMaskException.InvalidConfiguration("onnxThreads", "0..$MAX_THREADS")
     }
 
     /** True when [other] is a [FaceMaskerConfig] with the same values. */
-    override fun equals(other: Any?): Boolean =
-        other is FaceMaskerConfig && masking == other.masking && onnxThreads == other.onnxThreads
+    override fun equals(other: Any?): Boolean = other is FaceMaskerConfig &&
+        masking == other.masking &&
+        onnxThreads == other.onnxThreads &&
+        largeFaceTileSkip == other.largeFaceTileSkip
 
     /** Hash code consistent with [equals]. */
-    override fun hashCode(): Int = 31 * masking.hashCode() + onnxThreads
+    override fun hashCode(): Int {
+        val base = 31 * masking.hashCode() + onnxThreads
+        return if (largeFaceTileSkip == null) base else 31 * base + largeFaceTileSkip.hashCode()
+    }
 
     /** Debug text with every value. */
-    override fun toString(): String = "FaceMaskerConfig(masking=$masking, onnxThreads=$onnxThreads)"
+    override fun toString(): String =
+        "FaceMaskerConfig(masking=$masking, onnxThreads=$onnxThreads, largeFaceTileSkip=$largeFaceTileSkip)"
 
     /** Builder for Java callers; starts from the defaults. */
     public class Builder {
         private var masking = MaskingConfig()
         private var onnxThreads = 0
+        private var largeFaceTileSkip: LargeFaceTileSkip? = null
 
         /** Sets [FaceMaskerConfig.masking]. */
         public fun masking(value: MaskingConfig): Builder = apply { masking = value }
@@ -162,9 +186,14 @@ constructor(
         /** Sets [FaceMaskerConfig.onnxThreads]. */
         public fun onnxThreads(value: Int): Builder = apply { onnxThreads = value }
 
+        /**
+         * Sets [FaceMaskerConfig.largeFaceTileSkip] (opt-in, weakens protection; `null` turns it off, the default).
+         */
+        public fun largeFaceTileSkip(value: LargeFaceTileSkip?): Builder = apply { largeFaceTileSkip = value }
+
         /** Builds and validates the configuration. */
         @Throws(FaceMaskException::class)
-        public fun build(): FaceMaskerConfig = FaceMaskerConfig(masking, onnxThreads)
+        public fun build(): FaceMaskerConfig = FaceMaskerConfig(masking, onnxThreads, largeFaceTileSkip)
     }
 
     private companion object {

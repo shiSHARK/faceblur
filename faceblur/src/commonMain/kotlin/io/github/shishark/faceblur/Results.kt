@@ -100,6 +100,14 @@ public class Detection private constructor(
      * JVM and Android.
      */
     @get:HiddenFromJava internal val view: Int?,
+    /**
+     * True when this call skipped the tile passes because the whole-photo pass found a large face: the opt-in
+     * [FaceMaskerConfig.largeFaceTileSkip] triggered, [Timings.passes] is 1 and [warnings] holds
+     * `TILES_SKIPPED_LARGE_FACE`. Faces that only the tile passes would find (for example people in the background)
+     * were not searched for and may be unmasked: show this to the user. False when the option is off, when the image
+     * needed no tiles and when it did not trigger.
+     */
+    public val tilePassesSkipped: Boolean,
 ) {
     /** A detection without a file binding (in-memory mode with [view], and file mode before [boundTo]). */
     internal constructor(
@@ -115,6 +123,7 @@ public class Detection private constructor(
         outputWidth: Int = width,
         outputHeight: Int = height,
         view: Int? = null,
+        tilePassesSkipped: Boolean = false,
     ) : this(
         width,
         height,
@@ -129,6 +138,7 @@ public class Detection private constructor(
         outputHeight,
         null,
         view,
+        tilePassesSkipped,
     )
 
     /**
@@ -150,12 +160,15 @@ public class Detection private constructor(
         outputHeight,
         fingerprint,
         view,
+        tilePassesSkipped,
     )
 
     /**
-     * Non-blocking warning codes for this call's working size (the long side of the analysed image), usually empty.
-     * The 0.1.0 code is `SMALL_INPUT`: medium-size faces may be missed between the tile passes and the whole-photo
-     * pass; measure with faceblur-eval. New codes may be added in any release; read-only.
+     * Non-blocking warning codes of this call, usually empty; read-only. `SMALL_INPUT` (0.1.0, for this call's working
+     * size, the long side of the analysed image): medium-size faces may be missed between the tile passes and the
+     * whole-photo pass; measure with faceblur-eval. `TILES_SKIPPED_LARGE_FACE` (0.1.3): the opt-in
+     * [FaceMaskerConfig.largeFaceTileSkip] skipped the tile passes ([tilePassesSkipped]), so smaller faces may be
+     * unmasked; show it to the user. New codes may be added in any release.
      */
     public val warnings: List<String> = warnings.readOnly()
 
@@ -212,16 +225,28 @@ public class Detection private constructor(
         parts == other.parts &&
         covers == other.covers &&
         outputWidth == other.outputWidth &&
-        outputHeight == other.outputHeight
+        outputHeight == other.outputHeight &&
+        tilePassesSkipped == other.tilePassesSkipped
 
     /** Hash code consistent with [equals]. */
-    override fun hashCode(): Int =
-        listOf(width, height, faces, timings, hasGainMap, masking, warnings, parts, covers, outputWidth, outputHeight)
-            .hashCode()
+    override fun hashCode(): Int = listOf(
+        width,
+        height,
+        faces,
+        timings,
+        hasGainMap,
+        masking,
+        warnings,
+        parts,
+        covers,
+        outputWidth,
+        outputHeight,
+        tilePassesSkipped,
+    ).hashCode()
 
     /** Debug text with the sizes, the number of faces and the timings (no coordinates). */
     override fun toString(): String = "Detection(width=$width, height=$height, outputWidth=$outputWidth, " +
-        "outputHeight=$outputHeight, faces=${faces.size}, timings=$timings)"
+        "outputHeight=$outputHeight, faces=${faces.size}, timings=$timings, tilePassesSkipped=$tilePassesSkipped)"
 }
 
 /**
@@ -245,10 +270,16 @@ public class MaskResult internal constructor(
     /** True when an HDR gain map was removed (Android 14+ only; always false here). */
     public val gainMapRemoved: Boolean,
     warnings: List<String>,
+    /**
+     * True when this call's detection skipped the tile passes because of a large face (the opt-in
+     * [FaceMaskerConfig.largeFaceTileSkip]; see [Detection.tilePassesSkipped]): smaller faces may be unmasked, show it
+     * to the user. Always false when a given plan was applied.
+     */
+    public val tilePassesSkipped: Boolean,
 ) {
     /**
-     * Non-blocking warning codes for this call's working size, usually empty; always empty when no detection ran
-     * (a given plan was applied). See [Detection.warnings]. Read-only.
+     * Non-blocking warning codes of this call, usually empty; always empty when no detection ran (a given plan was
+     * applied). See [Detection.warnings]. Read-only.
      */
     public val warnings: List<String> = warnings.readOnly()
 
@@ -260,14 +291,16 @@ public class MaskResult internal constructor(
         masks == other.masks &&
         timings == other.timings &&
         gainMapRemoved == other.gainMapRemoved &&
-        warnings == other.warnings
+        warnings == other.warnings &&
+        tilePassesSkipped == other.tilePassesSkipped
 
     /** Hash code consistent with [equals]. */
-    override fun hashCode(): Int = listOf(width, height, faces, masks, timings, gainMapRemoved, warnings).hashCode()
+    override fun hashCode(): Int =
+        listOf(width, height, faces, masks, timings, gainMapRemoved, warnings, tilePassesSkipped).hashCode()
 
     /** Debug text with the size, the counts and the timings (no coordinates). */
-    override fun toString(): String =
-        "MaskResult(width=$width, height=$height, faces=${faces.size}, masks=${masks.size}, timings=$timings)"
+    override fun toString(): String = "MaskResult(width=$width, height=$height, faces=${faces.size}, " +
+        "masks=${masks.size}, timings=$timings, tilePassesSkipped=$tilePassesSkipped)"
 }
 
 /**
@@ -301,6 +334,12 @@ public class FileResult internal constructor(
     /** True when the source carried an HDR gain map; it was not written (Android 14+ only; otherwise false). */
     public val gainMapRemoved: Boolean,
     warnings: List<String>,
+    /**
+     * True when this call's detection skipped the tile passes because of a large face (the opt-in
+     * [FaceMaskerConfig.largeFaceTileSkip]; see [Detection.tilePassesSkipped]): smaller faces may be unmasked, show it
+     * to the user. Always false when a given plan was applied and for [PlanMasker].
+     */
+    public val tilePassesSkipped: Boolean,
 ) {
     /**
      * Faces detected by this call, in pixels of the working image; empty when a given plan was applied. Read-only.
@@ -329,7 +368,8 @@ public class FileResult internal constructor(
         masks == other.masks &&
         timings == other.timings &&
         gainMapRemoved == other.gainMapRemoved &&
-        warnings == other.warnings
+        warnings == other.warnings &&
+        tilePassesSkipped == other.tilePassesSkipped
 
     /** Hash code consistent with [equals]. */
     override fun hashCode(): Int = listOf(
@@ -345,12 +385,14 @@ public class FileResult internal constructor(
         timings,
         gainMapRemoved,
         warnings,
+        tilePassesSkipped,
     ).hashCode()
 
     /** Debug text with the sizes, the counts and the timings (no coordinates, no path). */
     override fun toString(): String = "FileResult(width=$width, height=$height, sourceWidth=$sourceWidth, " +
         "sourceHeight=$sourceHeight, outputWidth=$outputWidth, outputHeight=$outputHeight, " +
-        "outputBytes=$outputBytes, faces=${faces.size}, masks=${masks.size}, timings=$timings)"
+        "outputBytes=$outputBytes, faces=${faces.size}, masks=${masks.size}, timings=$timings, " +
+        "tilePassesSkipped=$tilePassesSkipped)"
 }
 
 /** One part mask of a merged face: the box of an earlier state of face number [face] of a [Detection]. */

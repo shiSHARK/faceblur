@@ -35,6 +35,7 @@ public final class io/github/shishark/faceblur/Detection {
 	public final fun getMasking ()Lio/github/shishark/faceblur/MaskingConfig;
 	public final fun getOutputHeight ()I
 	public final fun getOutputWidth ()I
+	public final fun getTilePassesSkipped ()Z
 	public final fun getTimings ()Lio/github/shishark/faceblur/Timings;
 	public final fun getWarnings ()Ljava/util/List;
 	public final fun getWidth ()I
@@ -254,7 +255,10 @@ public final class io/github/shishark/faceblur/FaceMaskerConfig {
 	public fun <init> (Lio/github/shishark/faceblur/MaskingConfig;)V
 	public fun <init> (Lio/github/shishark/faceblur/MaskingConfig;I)V
 	public synthetic fun <init> (Lio/github/shishark/faceblur/MaskingConfig;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/shishark/faceblur/MaskingConfig;ILio/github/shishark/faceblur/LargeFaceTileSkip;)V
+	public synthetic fun <init> (Lio/github/shishark/faceblur/MaskingConfig;ILio/github/shishark/faceblur/LargeFaceTileSkip;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLargeFaceTileSkip ()Lio/github/shishark/faceblur/LargeFaceTileSkip;
 	public final fun getMasking ()Lio/github/shishark/faceblur/MaskingConfig;
 	public final fun getOnnxThreads ()I
 	public fun hashCode ()I
@@ -264,6 +268,7 @@ public final class io/github/shishark/faceblur/FaceMaskerConfig {
 public final class io/github/shishark/faceblur/FaceMaskerConfig$Builder {
 	public fun <init> ()V
 	public final fun build ()Lio/github/shishark/faceblur/FaceMaskerConfig;
+	public final fun largeFaceTileSkip (Lio/github/shishark/faceblur/LargeFaceTileSkip;)Lio/github/shishark/faceblur/FaceMaskerConfig$Builder;
 	public final fun masking (Lio/github/shishark/faceblur/MaskingConfig;)Lio/github/shishark/faceblur/FaceMaskerConfig$Builder;
 	public final fun onnxThreads (I)Lio/github/shishark/faceblur/FaceMaskerConfig$Builder;
 }
@@ -307,9 +312,21 @@ public final class io/github/shishark/faceblur/FileResult {
 	public final fun getOutputWidth ()I
 	public final fun getSourceHeight ()I
 	public final fun getSourceWidth ()I
+	public final fun getTilePassesSkipped ()Z
 	public final fun getTimings ()Lio/github/shishark/faceblur/Timings;
 	public final fun getWarnings ()Ljava/util/List;
 	public final fun getWidth ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/shishark/faceblur/LargeFaceTileSkip {
+	public fun <init> (F)V
+	public fun <init> (FF)V
+	public synthetic fun <init> (FFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMinFaceArea ()F
+	public final fun getMinScore ()F
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -367,6 +384,7 @@ public final class io/github/shishark/faceblur/MaskResult {
 	public final fun getGainMapRemoved ()Z
 	public final fun getHeight ()I
 	public final fun getMasks ()Ljava/util/List;
+	public final fun getTilePassesSkipped ()Z
 	public final fun getTimings ()Lio/github/shishark/faceblur/Timings;
 	public final fun getWarnings ()Ljava/util/List;
 	public final fun getWidth ()I

@@ -5,6 +5,7 @@ import io.github.shishark.faceblur.Detection
 import io.github.shishark.faceblur.FaceBox
 import io.github.shishark.faceblur.FacePart
 import io.github.shishark.faceblur.FakeDetectionImage
+import io.github.shishark.faceblur.LargeFaceTileSkip
 import io.github.shishark.faceblur.Mask
 import io.github.shishark.faceblur.MaskShape
 import io.github.shishark.faceblur.MaskingConfig
@@ -73,8 +74,14 @@ class UnionMergeTest {
         val needsPartsAtEveryExpansion: Boolean,
     )
 
-    private fun detection(case: Case, threshold: Float, masking: MaskingConfig): Detection {
-        val tiler = TiledFaceDetector(ScriptedEngine(case.passes), DetectionSettings(threshold))
+    private fun detection(
+        case: Case,
+        threshold: Float,
+        masking: MaskingConfig,
+        skip: LargeFaceTileSkip? = null,
+    ): Detection {
+        val tiler =
+            TiledFaceDetector(ScriptedEngine(case.passes), DetectionSettings(threshold), largeFaceTileSkip = skip)
         val out = tiler.detect(FakeDetectionImage(case.w, case.h))
         val timings = Timings(null, null, 0.0, out.passes, 0.0, null, 0.0, null)
         return Detection(
@@ -87,6 +94,7 @@ class UnionMergeTest {
             emptyList(),
             out.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox()) },
             out.covers,
+            tilePassesSkipped = out.tilePassesSkipped,
         )
     }
 
@@ -214,6 +222,60 @@ class UnionMergeTest {
                 assertEquals(emptyList(), uncovered(case, planHigh, planLow, library = false), "$what (oracle)")
             }
         }
+    }
+
+    /**
+     * The opt-in tile skip (0.1.3) with a fixed trigger score at or above both thresholds keeps the property: a box
+     * at or above the trigger score is found at both thresholds, so both run the same passes. Cases: every scripted
+     * case above (none triggers), a large face above the trigger score (both skip the tiles) and a large face between
+     * the thresholds (neither skips). Negative control: a trigger score that moves with the threshold (here equal to
+     * it) skips the tiles only at the lower threshold and loses the tile-only face there.
+     */
+    @Test
+    fun withTheTileSkipOnAndAFixedTriggerScoreEveryPixelMaskedAtAHigherThresholdIsMaskedAtALowerOne() {
+        val skip = LargeFaceTileSkip(minScore = 0.95f, minFaceArea = 0.25f)
+        val large = { score: Float ->
+            Case(
+                "large face $score",
+                1280,
+                640,
+                listOf(
+                    listOf(r(100, 50, 700, 600) to score, r(800, 80, 860, 150) to 0.6f),
+                    emptyList(),
+                    emptyList(),
+                    listOf(r(1000, 300, 1040, 340) to 0.9f),
+                ),
+                0.8f,
+                0.5f,
+                false,
+            )
+        }
+        var skipped = 0
+        for (case in cases + large(0.97f) + large(0.7f)) {
+            for (masking in maskings) {
+                val what = "${case.name}, ${masking.shape} ${masking.expandX}/${masking.expandY}, skip on"
+                val high = detection(case, case.t, masking, skip)
+                val low = detection(case, case.tLow, masking, skip)
+                assertEquals(high.tilePassesSkipped, low.tilePassesSkipped, "$what: the same passes at both")
+                if (low.tilePassesSkipped) skipped++
+                val planHigh = high.toMaskPlan().masks
+                val planLow = low.toMaskPlan().masks
+                assertTrue(planHigh.isNotEmpty(), what)
+                assertEquals(emptyList(), uncovered(case, planHigh, planLow, library = true), "$what (library)")
+                assertEquals(emptyList(), uncovered(case, planHigh, planLow, library = false), "$what (oracle)")
+            }
+        }
+        assertEquals(maskings.size, skipped, "the large face above the trigger score skips the tiles")
+
+        val between = large(0.7f)
+        val masking = MaskingConfig()
+        val high = detection(between, between.t, masking, LargeFaceTileSkip(minScore = between.t, minFaceArea = 0.25f))
+        val low =
+            detection(between, between.tLow, masking, LargeFaceTileSkip(minScore = between.tLow, minFaceArea = 0.25f))
+        assertFalse(high.tilePassesSkipped)
+        assertTrue(low.tilePassesSkipped)
+        val lost = uncovered(between, high.toMaskPlan().masks, low.toMaskPlan().masks, library = false)
+        assertTrue(lost.isNotEmpty(), "negative control: a threshold-derived trigger breaks the property")
     }
 
     @Test
