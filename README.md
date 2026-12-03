@@ -12,8 +12,10 @@ miss faces, and masks cover only the faces that the model finds. Check the resul
 ## What it does
 
 - **Opaque masks only.** A face is covered by an opaque mask. There is no blur, no pixelation and no transparent or
-  partial style, and no setting can make a mask smaller than the default: a mask is 1.6 times the width and 1.8 times
-  the height of the face box by default, and can only be made larger (up to 3.0).
+  partial style. A mask is 1.6 times the width and 1.8 times the height of the face box by default; it can be made
+  larger (up to 3.0) or smaller than the default down to 1.2 × 1.2. Below the default a mask can leave forehead, chin,
+  ears or hair visible. At 1.2 × 1.2 an ellipse leaves the corners of the detected face box uncovered; a rectangle
+  covers the whole box. Lower the size only after checking your photos with faceblur-eval.
 - **Metadata removed.** File mode builds the output JPEG from the masked pixels. It carries none of the source file's
   metadata, unless you explicitly keep a group (GPS, date and time, camera) with an allow-list; each group keeps
   personal data in the output.

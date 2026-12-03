@@ -669,7 +669,7 @@ public class FaceMasker private constructor(
             false,
             effectiveMasking,
             warningsOf(outcome.tilePassesSkipped, maxOf(image.width, image.height)),
-            outcome.parts.map { FacePart(it.face, it.rect.let { r -> DetectedFace(r).toFaceBox() }) },
+            outcome.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox(), it.covered) },
             outcome.covers,
             view = PlanView.viewOf(image),
             tilePassesSkipped = outcome.tilePassesSkipped,

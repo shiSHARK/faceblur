@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.shishark.faceblur
 
+import io.github.shishark.faceblur.detect.PartCover
 import io.github.shishark.faceblur.filemode.ImageFingerprint
 
 /**
@@ -81,7 +82,10 @@ public class Detection private constructor(
      */
     public val masking: MaskingConfig,
     warnings: List<String>,
-    /** Part masks of merged faces (internal; drawn by [toMaskPlan]), grouped by face in face order. */
+    /**
+     * Part masks of merged faces (internal; drawn by [toMaskPlan]), grouped by face in face order; covered parts are
+     * drawn only below the default expansion.
+     */
     internal val parts: List<FacePart>,
     /** Indexes into [faces] of the faces drawn as one rectangle cover (internal; drawn by [toMaskPlan]). */
     internal val covers: Set<Int>,
@@ -200,15 +204,22 @@ public class Detection private constructor(
 
     /**
      * The plan built with another [masking] on purpose; the same masks as [toMaskPlan], part masks included, and the
-     * same binding.
+     * same binding. With a [masking] smaller than the default 1.6 × 1.8 on either axis, a merged face can get more
+     * part masks than with the default: earlier states whose masks lie inside the face's mask only at the default
+     * size and above are added then.
      */
     @Throws(FaceMaskException::class)
     public fun toMaskPlan(masking: MaskingConfig): MaskPlan {
+        // Below the default expansion the part test's answer does not apply: every part is drawn.
+        val allParts = !PartCover.holdsFor(masking.expandX, masking.expandY)
         val masks = ArrayList<Mask>(faces.size + parts.size)
         var p = 0
         for ((i, face) in faces.withIndex()) {
             masks += if (i in covers) Mask.cover(face, masking) else Mask.fromFace(face, masking)
-            while (p < parts.size && parts[p].face == i) masks += Mask.fromFace(parts[p++].box, masking)
+            while (p < parts.size && parts[p].face == i) {
+                val part = parts[p++]
+                if (allParts || !part.covered) masks += Mask.fromFace(part.box, masking)
+            }
         }
         return MaskPlan.bound(width, height, masks, fingerprint, view)
     }
@@ -395,9 +406,14 @@ public class FileResult internal constructor(
         "tilePassesSkipped=$tilePassesSkipped)"
 }
 
-/** One part mask of a merged face: the box of an earlier state of face number [face] of a [Detection]. */
-internal class FacePart(val face: Int, val box: FaceBox) {
-    override fun equals(other: Any?): Boolean = other is FacePart && face == other.face && box == other.box
+/**
+ * One part mask of a merged face: the box of an earlier state of face number [face] of a [Detection]. [covered]: its
+ * mask lies inside the face's mask at every expansion of at least the default 1.6 / 1.8, so it is drawn only for a
+ * masking below the default on an axis ([io.github.shishark.faceblur.detect.PartCover.holdsFor]).
+ */
+internal class FacePart(val face: Int, val box: FaceBox, val covered: Boolean) {
+    override fun equals(other: Any?): Boolean =
+        other is FacePart && face == other.face && box == other.box && covered == other.covered
 
-    override fun hashCode(): Int = 31 * face + box.hashCode()
+    override fun hashCode(): Int = (31 * face + box.hashCode()) * 31 + covered.hashCode()
 }

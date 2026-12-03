@@ -224,7 +224,10 @@ internal data class DetectionOutcome(
     val faces: List<DetectedFace>,
     /** Number of engine.detect() calls (1 global + N tiles). */
     val passes: Int,
-    /** Part masks of merged faces (earlier states of grown boxes), grouped by face in face order. */
+    /**
+     * Part masks of merged faces (earlier states of grown boxes), grouped by face in face order; covered parts
+     * ([MergedPart.covered]) are drawn only below the default expansion.
+     */
     val parts: List<MergedPart> = emptyList(),
     /** Indexes into [faces] of the faces drawn as one rectangle cover (ADR 0013 decision 1). */
     val covers: Set<Int> = emptySet(),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.shishark.faceblur
 
+import io.github.shishark.faceblur.mask.MaskSettings
 import kotlin.jvm.JvmOverloads
 
 /**
@@ -52,9 +53,17 @@ constructor(
      * this call, before anything is read.
      */
     expectedSha256: String,
-    /** Smallest mask width as a multiple of the box width for this model's boxes: 1.6 (default and minimum) to 3.0. */
+    /**
+     * Smallest mask width as a multiple of the box width for this model's boxes: default 1.6, range 1.2 to 3.0. The
+     * expansion of a detected face is the larger of this and [MaskingConfig.expandX], so masks smaller than the
+     * default need both lowered; below the default a mask can leave parts of a face visible.
+     */
     public val minMaskExpandX: Float = DEFAULT_MIN_EXPAND_X,
-    /** Smallest mask height as a multiple of the box height for this model's boxes: 1.8 (default and minimum) to 3.0. */
+    /**
+     * Smallest mask height as a multiple of the box height for this model's boxes: default 1.8, range 1.2 to 3.0. The
+     * expansion of a detected face is the larger of this and [MaskingConfig.expandY], so masks smaller than the
+     * default need both lowered; below the default a mask can leave parts of a face visible.
+     */
     public val minMaskExpandY: Float = DEFAULT_MIN_EXPAND_Y,
 ) {
     /**
@@ -83,11 +92,11 @@ constructor(
         if (!(scoreThreshold > 0f && scoreThreshold < 1f)) {
             throw FaceMaskException.InvalidConfiguration("scoreThreshold", "finite, greater than 0 and less than 1")
         }
-        if (!(minMaskExpandX >= DEFAULT_MIN_EXPAND_X && minMaskExpandX <= MAX_EXPAND)) {
-            throw FaceMaskException.InvalidConfiguration("minMaskExpandX", "$DEFAULT_MIN_EXPAND_X..$MAX_EXPAND")
+        if (!(minMaskExpandX >= MIN_EXPAND && minMaskExpandX <= MAX_EXPAND)) {
+            throw FaceMaskException.InvalidConfiguration("minMaskExpandX", "$MIN_EXPAND..$MAX_EXPAND")
         }
-        if (!(minMaskExpandY >= DEFAULT_MIN_EXPAND_Y && minMaskExpandY <= MAX_EXPAND)) {
-            throw FaceMaskException.InvalidConfiguration("minMaskExpandY", "$DEFAULT_MIN_EXPAND_Y..$MAX_EXPAND")
+        if (!(minMaskExpandY >= MIN_EXPAND && minMaskExpandY <= MAX_EXPAND)) {
+            throw FaceMaskException.InvalidConfiguration("minMaskExpandY", "$MIN_EXPAND..$MAX_EXPAND")
         }
         if (!SHA256_PATTERN.matches(this.expectedSha256)) {
             throw FaceMaskException.InvalidConfiguration("expectedSha256", "64 hexadecimal digits")
@@ -174,6 +183,7 @@ constructor(
         const val YUNET_ALIGN = 32
         const val DEFAULT_MIN_EXPAND_X = 1.6f
         const val DEFAULT_MIN_EXPAND_Y = 1.8f
+        const val MIN_EXPAND = MaskSettings.MIN_EXPAND
         const val MAX_EXPAND = 3.0f
         val SHA256_PATTERN = Regex("[0-9a-f]{64}")
     }

@@ -105,8 +105,8 @@ public struct MaskingConfiguration: Sendable, Hashable {
     public static let `default`: MaskingConfiguration
     public let style: MaskStyle                         // default .gradientOval
     public let shape: MaskShape                         // default .ellipse
-    public let expandX: Float                           // default 1.6, range default ... 3.0 (only larger)
-    public let expandY: Float                           // default 1.8, range default ... 3.0 (only larger)
+    public let expandX: Float                           // default 1.6, range 1.2 ... 3.0 (1.6 ... 3.0 until 0.1.3)
+    public let expandY: Float                           // default 1.8, range 1.2 ... 3.0 (1.8 ... 3.0 until 0.1.3)
     public let feather: Float                           // default 0.10, range 0 ... 0.5 (outward only)
     public let color: MaskColor                         // default .neutralGray
     public init(style: MaskStyle = .gradientOval, shape: MaskShape = .ellipse,
@@ -165,7 +165,7 @@ public enum DetectionFormat: Sendable, Hashable { case yuNetLayout; case generic
 public struct DetectorProfile: Sendable, Hashable {
     public let format: DetectionFormat, inputWidth: Int, inputHeight: Int, scoreThreshold: Float
     public let expectedSHA256: String          // 64 hex digits, either case, stored in lower case
-    public let minMaskExpandX: Float, minMaskExpandY: Float     // defaults 1.6 / 1.8, only larger, up to 3.0
+    public let minMaskExpandX: Float, minMaskExpandY: Float     // defaults 1.6 / 1.8, range 1.2 ... 3.0
     public init(format: DetectionFormat, inputWidth: Int, inputHeight: Int, scoreThreshold: Float,
                 expectedSHA256: String, minMaskExpandX: Float = 1.6, minMaskExpandY: Float = 1.8) throws(FaceMaskError)
 }

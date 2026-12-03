@@ -25,8 +25,9 @@ internal enum class CenterColorSource {
  * approved; the defaults are the library defaults (whole-face ellipse with margin, outward feather, GRADIENT_OVAL
  * as decided by the project owner).
  *
- * Fail closed: construction throws [CoreFailure.InvalidSetting] for a non-finite or out-of-range value and
- * for any geometry whose opaque mask would not contain the default mask of the same face box (no shrinking).
+ * Fail closed: construction throws [CoreFailure.InvalidSetting] for a non-finite or out-of-range value (an expansion
+ * below [MIN_EXPAND]) and for any geometry whose opaque mask would not
+ * contain the reference mask of the same face box ([containsReferenceMask]: no shrinking by the shift).
  */
 internal data class MaskSettings(
     val style: MaskStyle = MaskStyle.GRADIENT_OVAL,
@@ -48,29 +49,32 @@ internal data class MaskSettings(
     val ringWidth: Float = 0.15f,
 ) {
     init {
-        requireIn("expandX", expandX, DEFAULT_EXPAND_X, MAX_EXPAND)
-        requireIn("expandY", expandY, DEFAULT_EXPAND_Y, MAX_EXPAND)
+        requireIn("expandX", expandX, MIN_EXPAND, MAX_EXPAND)
+        requireIn("expandY", expandY, MIN_EXPAND, MAX_EXPAND)
         requireIn("shiftUp", shiftUp, -MAX_EXPAND, MAX_EXPAND)
         requireIn("feather", feather, 0f, 1f)
         requireIn("innerSolidFraction", innerSolidFraction, 0f, 1f)
         requireIn("ringWidth", ringWidth, 0f, 1f)
-        if (!containsDefaultMask()) {
+        if (!containsReferenceMask()) {
             throw CoreFailure.InvalidSetting(
                 "shiftUp",
-                "only with expandX/expandY large enough that the mask contains the default mask of the same box",
+                "only with expandX/expandY large enough that the mask contains the reference mask of the same box",
             )
         }
     }
 
     /**
-     * True when, for every face box, the opaque mask of these settings contains the opaque mask of the default
-     * settings. Exact test in box-normalised coordinates (x / box width, y / box height; independent of the box):
-     * the default ellipse is centred at y = -[DEFAULT_SHIFT_UP] with half-axes [DEFAULT_EXPAND_X] / 2 and
-     * [DEFAULT_EXPAND_Y] / 2.
+     * True when, for every face box, the opaque mask of these settings contains the reference mask of the same shape:
+     * centred at the fixed shift [DEFAULT_SHIFT_UP], with the default expansion per axis, or this expansion where it is
+     * smaller (masks smaller than the default are allowed down to [MIN_EXPAND], but a shift never shrinks them
+     * further). Exact test in box-normalised coordinates (x / box width, y / box height; independent of the box): the
+     * reference is centred at y = -[DEFAULT_SHIFT_UP] with half-axes min([expandX], [DEFAULT_EXPAND_X]) / 2 and
+     * min([expandY], [DEFAULT_EXPAND_Y]) / 2. For every setting valid before 0.1.3 (expansion at least the default)
+     * the reference is the default mask, as before.
      */
-    private fun containsDefaultMask(): Boolean {
-        val a0 = DEFAULT_EXPAND_X / 2.0
-        val b0 = DEFAULT_EXPAND_Y / 2.0
+    private fun containsReferenceMask(): Boolean {
+        val a0 = minOf(expandX, DEFAULT_EXPAND_X) / 2.0
+        val b0 = minOf(expandY, DEFAULT_EXPAND_Y) / 2.0
         val a = expandX / 2.0
         val b = expandY / 2.0
         // Offset of the default centre in this mask's frame (y grows downwards, shiftUp moves the mask up).
@@ -101,6 +105,9 @@ internal data class MaskSettings(
 
         const val DEFAULT_EXPAND_X: Float = 1.6f
         const val DEFAULT_EXPAND_Y: Float = 1.8f
+
+        /** Smallest expansion per axis, both shapes (0.1.3; also the profile minimum). */
+        const val MIN_EXPAND: Float = 1.2f
         const val DEFAULT_SHIFT_UP: Float = 0.08f
         const val DEFAULT_FEATHER: Float = 0.10f
         const val DEFAULT_COLOR: Int = 0xFF7F7F7F.toInt()

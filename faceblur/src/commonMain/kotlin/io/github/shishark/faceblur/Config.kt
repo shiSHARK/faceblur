@@ -16,8 +16,15 @@ public interface CancellationToken {
 }
 
 /**
- * How masks look. Every value is limited to a range that cannot weaken protection: masks can only be made larger,
- * every style is opaque, and the colour must be opaque.
+ * How masks look. Every style is opaque and the colour must be opaque. Masks are 1.6 times the face box width and 1.8
+ * times its height by default; they can be made larger (up to 3.0) and, since 0.1.3, smaller than the default down to
+ * 1.2 × 1.2.
+ *
+ * Below the default 1.6 × 1.8 a mask can leave forehead, chin, ears or hair visible. At 1.2 × 1.2 an
+ * [MaskShape.ELLIPSE] leaves the corners of the detected face box uncovered; a [MaskShape.RECTANGLE] covers the whole
+ * box. Lower the expansion only after checking your photos with faceblur-eval; for detected faces the expansion is the
+ * larger of this value and the profile's [DetectorProfile.minMaskExpandX] / [DetectorProfile.minMaskExpandY], so those
+ * must be lowered as well.
  *
  * @throws FaceMaskException.InvalidConfiguration when a value is outside its range (the exception names it).
  */
@@ -29,9 +36,15 @@ constructor(
     public val style: MaskStyle = MaskStyle.GRADIENT_OVAL,
     /** Outline of the mask. Default [MaskShape.ELLIPSE]. */
     public val shape: MaskShape = MaskShape.ELLIPSE,
-    /** Mask width as a multiple of the face box width: 1.6 (default and minimum) to 3.0. */
+    /**
+     * Mask width as a multiple of the face box width: 1.2 to 3.0, default 1.6. Below the default a mask can leave
+     * parts of a face visible.
+     */
     public val expandX: Float = DEFAULT_EXPAND_X,
-    /** Mask height as a multiple of the face box height: 1.8 (default and minimum) to 3.0. */
+    /**
+     * Mask height as a multiple of the face box height: 1.2 to 3.0, default 1.8. Below the default a mask can leave
+     * parts of a face visible.
+     */
     public val expandY: Float = DEFAULT_EXPAND_Y,
     /** Width of the soft edge outside the opaque mask, as a fraction of the radius: 0 to 0.5 (default 0.10). */
     public val feather: Float = DEFAULT_FEATHER,
@@ -39,8 +52,8 @@ constructor(
     public val color: Int = DEFAULT_COLOR,
 ) {
     init {
-        requireRange("expandX", expandX, DEFAULT_EXPAND_X, MAX_EXPAND)
-        requireRange("expandY", expandY, DEFAULT_EXPAND_Y, MAX_EXPAND)
+        requireRange("expandX", expandX, MIN_EXPAND, MAX_EXPAND)
+        requireRange("expandY", expandY, MIN_EXPAND, MAX_EXPAND)
         requireRange("feather", feather, 0f, MAX_FEATHER)
         val opaque = color ushr 24 == 0xFF
         if (!opaque) throw FaceMaskException.InvalidConfiguration("color", "an opaque colour (alpha 0xFF)")
@@ -111,6 +124,7 @@ constructor(
         const val DEFAULT_EXPAND_Y = 1.8f
         const val DEFAULT_FEATHER = 0.10f
         const val DEFAULT_COLOR = 0xFF7F7F7F.toInt()
+        const val MIN_EXPAND = MaskSettings.MIN_EXPAND
         const val MAX_EXPAND = 3.0f
         const val MAX_FEATHER = 0.5f
     }

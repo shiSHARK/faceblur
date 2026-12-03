@@ -88,7 +88,7 @@ Why the cover holds every drawn mask of the face:
   the final box.
 - **Unraised radius.** Per axis, a mask spans its box widened by (expand − 1)/2 of the box side on each side, with
   the centre moved up by s times the height. This span is monotone in the box when expandX ≥ 1 and
-  expandY ≥ 1 + 2·|s|. The public floor is 1.6 / 1.8 (1.35 / 1.55 in the design stage; the argument holds for both), and s is fixed at 0.08 publicly. A configurable shift would
+  expandY ≥ 1 + 2·|s|. The public floor is 1.2 / 1.2 since 0.1.3 (1.6 / 1.8 before, 1.35 / 1.55 in the design stage; the argument holds for all of them, 1.2 ≥ 1.16), and s is fixed at 0.08 publicly. A configurable shift would
   have to keep this condition. So the span of every earlier state is inside the first term.
 - **Raised radius.** The radius becomes 1 px around the state's own centre. That centre lies inside the final box
   horizontally, and between T and B vertically (the shifted centre of a sub-box of height h lies at least

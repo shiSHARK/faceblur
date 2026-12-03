@@ -190,7 +190,7 @@ sequenceDiagram
         Y-->>T: boxes in tile coordinates (decode + NMS 0.3 unless NMS is in the model graph)
     end
     T-->>K: merged boxes (spatially indexed cross-pass merge: IoU 0.4, containment 0.7; per-photo candidate and work bounds), clipped to the image
-    K->>K: masks = Mask.fromFace(box) + part masks of merged faces, or one RECTANGLE cover for a face that grew more than 32 times (expand max(profile minimum, MaskingConfig), at least 1.6 × 1.8; shift up 0.08)
+    K->>K: masks = Mask.fromFace(box) + part masks of merged faces, or one RECTANGLE cover for a face that grew more than 32 times (expand max(profile minimum, MaskingConfig), 1.6 × 1.8 by default, at least 1.2 × 1.2; shift up 0.08)
     K->>K: mask limits (count, summed working area) else TOO_MANY_MASKS or InvalidConfiguration for masks
     K->>M: step 1, check and reserve: validate masks, compute the working-area size, check it against available memory and the reserved count, allocate all of it (else NotEnoughMemory)
     M->>M: step 2, compute: coverage map, each fill from original pixels, composite into the shadow tiles (cancellation read throughout)
@@ -440,7 +440,7 @@ In-memory callers follow the same rule: scale to no less than 3,500 px before Fa
 | Setting | Default | Where |
 |---|---|---|
 | Model | none; required, supplied by the app (bytes or path); size cap 50 MiB by default, adjustable | `DetectorModel.load(source, profile, maxModelBytes)` |
-| Model profile | required: format, input width/height (128-1,280 px), score threshold (any value in (0, 1)), expected SHA-256 of the model file (required), minimum mask expansion (at least 1.6 / 1.8); a small input can miss mid-size faces, so below a smaller input side of 384 px at 3,500 px (growing with the working size) the non-blocking `SMALL_INPUT` warning is reported in `ModelInfo` and in each result | `DetectorProfile` (the developer's responsibility) |
+| Model profile | required: format, input width/height (128-1,280 px), score threshold (any value in (0, 1)), expected SHA-256 of the model file (required), minimum mask expansion (1.6 / 1.8 by default, at least 1.2 / 1.2); a small input can miss mid-size faces, so below a smaller input side of 384 px at 3,500 px (growing with the working size) the non-blocking `SMALL_INPUT` warning is reported in `ModelInfo` and in each result | `DetectorProfile` (the developer's responsibility) |
 | Tile side / overlap / tile everything above | model input size / 0.25 per axis / 0 px (always tile) | internal (not exposed) |
 | Global pass | ≤ model input | internal |
 | Cross-pass NMS / in-pass NMS / containment merge | 0.4 / 0.3 (skipped only for NMS inside the model graph) / 0.7; caps raise an error, never truncate | internal (not exposed) |

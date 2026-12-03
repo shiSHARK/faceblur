@@ -13,9 +13,13 @@ Related guides: [Providing your model](providing-your-model.md), [Score threshol
 ## What FaceBlur does and does not do on Android
 
 - It finds faces with a model that your app provides and covers each with an opaque mask. There is no blur, no
-  pixelation and no transparent or partial style. The settings can only make masks larger: a face's mask is 1.6 times
-  the width and 1.8 times the height of its box by default, and these defaults are also the smallest values allowed
-  (up to 3.0).
+  pixelation and no transparent or partial style. A face's mask is 1.6 times the width and 1.8 times the height of its
+  box by default (up to 3.0). Masks can be made smaller than the default down to 1.2 × 1.2 (`MaskingConfig.expandX`,
+  `expandY`). Below the default 1.6 × 1.8 a mask can leave forehead, chin, ears or hair visible. At 1.2 × 1.2 a
+  `MaskShape.ELLIPSE` leaves the corners of the detected face box uncovered; a `MaskShape.RECTANGLE` covers the whole
+  box. Lower the expansion only after checking your photos with faceblur-eval;
+  `DetectorProfile.minMaskExpandX`/`minMaskExpandY` must be lowered as well, because detected faces get the larger of
+  the two.
 - File mode writes a new JPEG that is built from the masked pixels. It carries none of the source file's metadata, unless
   you opt in to keep some (`FileOptions.metadata`, `MetadataPolicy.KeepAllowlist`; each group keeps personal data in the
   output and works against data minimisation, so use it only when the user asked for it). In-memory mode changes pixels only; the encoder you use decides what a file contains.

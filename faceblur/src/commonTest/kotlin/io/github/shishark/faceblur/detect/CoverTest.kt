@@ -48,7 +48,9 @@ class CoverTest {
         false,
         masking,
         emptyList(),
-        m.parts.map { FacePart(it.face, FaceBox.create(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, 1f)) },
+        m.allParts.map {
+            FacePart(it.face, FaceBox.create(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, 1f), it.covered)
+        },
         m.covers,
     )
 

@@ -82,6 +82,11 @@ internal class MergedPart(
     /** Index of the face in [MergeResult.faces]. */
     val face: Int,
     val rect: RectF,
+    /**
+     * True when the part's mask lies inside the face's mask at every expansion of at least the default 1.6 / 1.8
+     * ([PartCover]): the part is drawn only for a masking below the default on an axis ([PartCover.holdsFor]).
+     */
+    val covered: Boolean,
 )
 
 /**
@@ -90,14 +95,21 @@ internal class MergedPart(
  */
 internal class MergeResult(
     val faces: List<DetectedFace>,
-    val parts: List<MergedPart>,
+    /**
+     * Every part of a face that is not drawn as a cover, grouped by face in creation order, with [MergedPart.covered]
+     * set for the parts whose masks lie inside the face's mask at the default expansion and above.
+     */
+    val allParts: List<MergedPart>,
     /** Indexes into [faces] of the faces that grew more than [MaskStageLimits.MAX_PART_MASK_GROWTH] times. */
     val covers: Set<Int>,
     /** Kept boxes that the index returned for a candidate (each then gets the overlap test). */
     val pairChecks: Long,
     /** All counted work: [pairChecks] plus the index's cell lookups and skipped entries (the bound applies to it). */
     val work: Long,
-)
+) {
+    /** The parts drawn at every expansion (not [MergedPart.covered]), grouped by face in creation order. */
+    val parts: List<MergedPart> = allParts.filter { !it.covered }
+}
 
 /** Duplicate removal for boxes from different passes (global pass and tiles) over the same image. */
 internal object Nms {
@@ -210,17 +222,21 @@ internal object Nms {
         var faceCount = 0
         for (i in 0 until n) if (state[i] == KEPT) faceOf[i] = faceCount++
         // Parts grouped by face (counting sort by face index), in creation order within a face. A face drawn as a
-        // cover needs no part test; a part whose mask lies inside its face's final mask is not needed.
+        // cover needs no part test; a part whose mask lies inside its face's final mask at the default expansion is
+        // needed only below the default (kept as covered; not counted here, the plan's own limit applies then).
         val counts = IntArray(faceCount + 1)
         val keep = BooleanArray(n)
+        val covered = BooleanArray(n)
         var masks = faceCount.toLong()
         for (i in 0 until n) {
             if (state[i] != PART) continue
             val owner = index.owner(i)
             if (growth[owner] > MaskStageLimits.MAX_PART_MASK_GROWTH) continue
-            if (!PartCover.covers(boxes.rect(owner), boxes.rect(i), index::countWork)) {
-                keep[i] = true
-                counts[faceOf[owner] + 1]++
+            keep[i] = true
+            counts[faceOf[owner] + 1]++
+            if (PartCover.covers(boxes.rect(owner), boxes.rect(i), index::countWork)) {
+                covered[i] = true
+            } else {
                 masks++
             }
         }
@@ -237,7 +253,7 @@ internal object Nms {
         for (i in 0 until n) {
             if (!keep[i]) continue
             val f = faceOf[index.owner(i)]
-            parts[counts[f]++] = MergedPart(f, boxes.rect(i))
+            parts[counts[f]++] = MergedPart(f, boxes.rect(i), covered[i])
         }
         return MergeResult(faces, parts.map { it!! }, covers, index.pairChecks, index.work)
     }
@@ -490,10 +506,12 @@ private class LooseGrid(
 }
 
 /**
- * Whether the mask of a part box lies inside the mask of its face's final box, for every allowed expansion and both
- * shapes. Exact test of the ellipses at the smallest allowed expansion (×1.6 / ×1.8, shift up 0.08 × height; a
- * part inside there stays inside at every larger expansion, and a rectangle mask is inside whenever the ellipse
- * test holds for boxes inside each other), with a margin of 0.05 px plus 1e-4 relative on both ellipses so that
+ * Whether the mask of a part box lies inside the mask of its face's final box, for every expansion of at least the
+ * default (×1.6 / ×1.8; [holdsFor]) and both shapes. Exact test of the ellipses at the default expansion (shift up
+ * 0.08 × height; a part inside there stays inside at every larger expansion, and a rectangle mask is inside whenever
+ * the ellipse test holds for boxes inside each other). Below the default on either axis (allowed since 0.1.3) the
+ * answer does not apply: every part is drawn then ([io.github.shishark.faceblur.Detection.toMaskPlan]), so the
+ * decision, and every mask of a masking valid in 0.1.2, stays exactly as before. The test uses a margin of 0.05 px plus 1e-4 relative on both ellipses so that
  * the float evaluation of mask pixels can never put a part pixel outside the face's mask. Undecided cases count as
  * not covered (the part is drawn). Containment is about the drawn masks, whose radii the stage raises to at least
  * 1 px: when any radius of the part or the face at the smallest expansion is below [MIN_TESTED_RADIUS], the part is
@@ -507,9 +525,16 @@ internal object PartCover {
     private const val MAX_EVALUATIONS = 4_096
     private const val TWO_PI = 6.283185307179586
 
+    /** The expansion [covers] tests at (the default); its answer holds for every expansion at least this on both axes. */
+    private const val TESTED_EXPAND_X = MaskSettings.DEFAULT_EXPAND_X
+    private const val TESTED_EXPAND_Y = MaskSettings.DEFAULT_EXPAND_Y
+
+    /** True when [covers] answers for masks of [expandX] × [expandY] (at least the default on both axes). */
+    fun holdsFor(expandX: Float, expandY: Float): Boolean = expandX >= TESTED_EXPAND_X && expandY >= TESTED_EXPAND_Y
+
     fun covers(face: RectF, part: RectF, onEvaluation: () -> Unit = {}): Boolean {
-        val ex = MaskSettings.DEFAULT_EXPAND_X.toDouble()
-        val ey = MaskSettings.DEFAULT_EXPAND_Y.toDouble()
+        val ex = TESTED_EXPAND_X.toDouble()
+        val ey = TESTED_EXPAND_Y.toDouble()
         val shift = MaskSettings.DEFAULT_SHIFT_UP.toDouble()
         fun centreX(rr: RectF) = (rr.left.toDouble() + rr.right.toDouble()) / 2.0
         fun centreY(rr: RectF): Double {

@@ -93,14 +93,14 @@ class ModelLoadingTest {
         assertEquals(
             "minMaskExpandX",
             parameter {
-                DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, 1.6f.nextDown())
+                DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, 1.2f.nextDown())
             },
         )
         assertEquals("minMaskExpandX", parameter { DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, 3.01f) })
         assertEquals(
             "minMaskExpandY",
             parameter {
-                DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, 1.6f, 1.8f.nextDown())
+                DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, 1.6f, 1.2f.nextDown())
             },
         )
         assertEquals(
@@ -111,6 +111,7 @@ class ModelLoadingTest {
         )
         assertEquals("minMaskExpandX", parameter { DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, Float.NaN) })
         DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, 3f, 3f)
+        DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, 1.2f, 1.2f)
         val sha = "0123456789abcdefABCDEF0123456789abcdef0123456789abcdef0123456789"
         DetectorProfile(yunet, 640, 640, 0.5f, expectedSha256 = sha)
         assertEquals(

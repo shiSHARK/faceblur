@@ -92,7 +92,7 @@ class UnionMergeTest {
             false,
             masking,
             emptyList(),
-            out.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox()) },
+            out.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox(), it.covered) },
             out.covers,
             tilePassesSkipped = out.tilePassesSkipped,
         )
@@ -205,6 +205,11 @@ class UnionMergeTest {
             MaskingConfig(shape = MaskShape.RECTANGLE),
             MaskingConfig(shape = MaskShape.ELLIPSE, expandX = 3f, expandY = 3f),
             MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 3f, expandY = 3f),
+            // The smallest masks (0.1.3): 1.2 × 1.2 for both shapes, and one axis below the default.
+            MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 1.2f, expandY = 1.2f),
+            MaskingConfig(shape = MaskShape.ELLIPSE, expandX = 1.2f, expandY = 1.2f),
+            MaskingConfig(shape = MaskShape.ELLIPSE, expandX = 1.6f, expandY = 1.2f),
+            MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 1.2f, expandY = 2.0f),
         )
 
     @Test
@@ -404,6 +409,36 @@ class UnionMergeTest {
         assertTrue(uncovered(square, high, ownEllipseOnly, library = true).isNotEmpty(), "negative control")
     }
 
+    /**
+     * A part whose mask lies inside the face's mask at the default 1.6 / 1.8 (so it is not drawn there, as in 0.1.2)
+     * but sticks out of it for an ELLIPSE at 1.2 × 1.2: below the default the plan draws it, and without it the property
+     * fails (negative control).
+     */
+    @Test
+    fun aPartCoveredOnlyAtTheDefaultIsDrawnBelowIt() {
+        val part = MergeCandidate(DetectedFace(r(48, 81, 150, 150), 0.9f), true)
+        val whole = MergeCandidate(DetectedFace(r(0, 0, 150, 150), 0.6f), false)
+        val m = Nms.mergeCandidates(listOf(part, whole), 0.4f, 0.7f)
+        assertEquals(1, m.faces.size)
+        assertEquals(1, m.allParts.size)
+        assertTrue(m.allParts.single().covered, "covered at the default")
+        assertTrue(m.parts.isEmpty(), "not drawn at the default (0.1.2 plan)")
+        val square = Case("covered part", 200, 200, emptyList(), 0.8f, 0.5f, false)
+        assertEquals(1, plan(listOf(part, whole), MaskingConfig()).size, "default: the face's mask only")
+        val smallest = MaskingConfig(expandX = 1.2f, expandY = 1.2f)
+        for (masking in maskings) {
+            val high = plan(listOf(part), masking)
+            val low = plan(listOf(part, whole), masking)
+            val below = !PartCover.holdsFor(masking.expandX, masking.expandY)
+            assertEquals(if (below) 2 else 1, low.size, "$masking: part drawn only below the default")
+            assertEquals(emptyList(), uncovered(square, high, low, library = true), "$masking (library)")
+            assertEquals(emptyList(), uncovered(square, high, low, library = false), "$masking (oracle)")
+        }
+        // Negative control: at 1.2 × 1.2 the face's own ellipse alone loses pixels of the part's mask.
+        val faceOnly = listOf(Mask.fromFace(m.faces.single().toFaceBox(), smallest))
+        assertTrue(uncovered(square, plan(listOf(part), smallest), faceOnly, library = false).isNotEmpty())
+    }
+
     private fun plan(candidates: List<MergeCandidate>, masking: MaskingConfig): List<Mask> {
         val m = Nms.mergeCandidates(candidates, 0.4f, 0.7f)
         val d = Detection(
@@ -414,8 +449,12 @@ class UnionMergeTest {
             false,
             masking,
             emptyList(),
-            m.parts.map {
-                FacePart(it.face, FaceBox.create(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, 1f))
+            m.allParts.map {
+                FacePart(
+                    it.face,
+                    FaceBox.create(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, 1f),
+                    it.covered,
+                )
             },
             m.covers,
         )

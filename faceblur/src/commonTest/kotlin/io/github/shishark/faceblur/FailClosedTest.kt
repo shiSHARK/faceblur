@@ -17,6 +17,7 @@ import io.github.shishark.faceblur.image.IntArrayPixels
 import io.github.shishark.faceblur.mask.MaskGeometry
 import io.github.shishark.faceblur.mask.MaskPainter
 import io.github.shishark.faceblur.mask.MaskSettings
+import kotlin.math.nextDown
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -135,17 +136,25 @@ class FailClosedTest {
         val cases =
             listOf<Pair<String, () -> MaskSettings>>(
                 "expandX" to { MaskSettings(expandX = 0.5f) },
-                "expandX" to { MaskSettings(expandX = 1.59f) },
+                "expandX" to { MaskSettings(expandX = 1.19f) },
+                "expandX" to { MaskSettings(expandX = 1.2f.nextDown()) },
+                "expandX" to { MaskSettings(shape = MaskShape.RECTANGLE, expandX = 1.19f) },
+                "expandX" to { MaskSettings(shape = MaskShape.RECTANGLE, expandX = 1.2f.nextDown()) },
                 "expandX" to { MaskSettings(expandX = -1.35f) },
                 "expandX" to { MaskSettings(expandX = Float.NaN) },
                 "expandX" to { MaskSettings(expandX = 4.5f) },
-                "expandY" to { MaskSettings(expandY = 1.79f) },
+                "expandY" to { MaskSettings(expandY = 1.2f.nextDown()) },
+                "expandY" to { MaskSettings(shape = MaskShape.RECTANGLE, expandY = 1.2f.nextDown()) },
                 "expandY" to { MaskSettings(expandY = Float.POSITIVE_INFINITY) },
                 "shiftUp" to { MaskSettings(shiftUp = Float.NaN) },
                 "shiftUp" to { MaskSettings(shiftUp = 1.0f) },
                 "shiftUp" to { MaskSettings(shiftUp = 0.081f) },
                 "shiftUp" to { MaskSettings(shiftUp = 0f) },
                 "shiftUp" to { MaskSettings(shape = MaskShape.RECTANGLE, shiftUp = 0.2f) },
+                // Below the default the reference is the mask of the same expansion at the fixed shift.
+                "shiftUp" to
+                    { MaskSettings(shape = MaskShape.RECTANGLE, expandX = 1.2f, expandY = 1.2f, shiftUp = 0.09f) },
+                "shiftUp" to { MaskSettings(expandX = 1.2f, expandY = 1.2f, shiftUp = 0.07f) },
                 "feather" to { MaskSettings(feather = -0.1f) },
                 "feather" to { MaskSettings(feather = Float.NaN) },
                 "feather" to { MaskSettings(feather = 2f) },
@@ -163,6 +172,8 @@ class FailClosedTest {
         MaskSettings(expandX = 2f, expandY = 2.2f, shiftUp = 0.1f)
         MaskSettings(expandX = 4f, expandY = 4f, shiftUp = 0f, feather = 0f, ringWidth = 1f, innerSolidFraction = 1f)
         MaskSettings(feather = 1f, ringWidth = 0f, innerSolidFraction = 0f)
+        MaskSettings(shape = MaskShape.RECTANGLE, expandX = 1.2f, expandY = 1.2f)
+        MaskSettings(expandX = 1.2f, expandY = 1.2f)
     }
 
     /**

@@ -74,10 +74,12 @@ class FaceMaskerApiTest {
         assertEquals(m, FaceMaskerConfig().masking)
         val bad =
             listOf<Pair<String, () -> Any>>(
-                "expandX" to { MaskingConfig(expandX = 1.59f) },
+                "expandX" to { MaskingConfig(expandX = 1.19f) },
+                "expandX" to { MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 1.19f) },
                 "expandX" to { MaskingConfig(expandX = 3.01f) },
                 "expandX" to { MaskingConfig(expandX = Float.NaN) },
-                "expandY" to { MaskingConfig(expandY = 1.79f) },
+                "expandY" to { MaskingConfig(expandY = 1.19f) },
+                "expandY" to { MaskingConfig(shape = MaskShape.RECTANGLE, expandY = 1.19f) },
                 "expandY" to { MaskingConfig(expandY = Float.POSITIVE_INFINITY) },
                 "feather" to { MaskingConfig(feather = -0.01f) },
                 "feather" to { MaskingConfig(feather = 0.51f) },

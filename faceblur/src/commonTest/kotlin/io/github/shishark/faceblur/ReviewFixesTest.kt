@@ -211,9 +211,11 @@ class ReviewFixesTest {
     fun boundsHoldAtTheNextRepresentableValue() {
         val bad =
             listOf<Pair<String, () -> Any>>(
-                "expandX" to { MaskingConfig(expandX = 1.6f.nextDown()) },
+                "expandX" to { MaskingConfig(expandX = 1.2f.nextDown()) },
+                "expandX" to { MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 1.2f.nextDown()) },
                 "expandX" to { MaskingConfig(expandX = 3.0f.nextUp()) },
-                "expandY" to { MaskingConfig(expandY = 1.8f.nextDown()) },
+                "expandY" to { MaskingConfig(expandY = 1.2f.nextDown()) },
+                "expandY" to { MaskingConfig(shape = MaskShape.RECTANGLE, expandY = 1.2f.nextDown()) },
                 "expandY" to { MaskingConfig(expandY = 3.0f.nextUp()) },
                 "feather" to { MaskingConfig(feather = 0f.nextDown()) },
                 "feather" to { MaskingConfig(feather = 0.5f.nextUp()) },
@@ -231,6 +233,8 @@ class ReviewFixesTest {
         // -0.0 equals 0.0 and is accepted as feather 0 (documented choice); the bounds themselves are accepted.
         assertTrue(MaskingConfig(feather = -0f).feather == 0f)
         MaskingConfig(expandX = 1.6f, expandY = 1.8f, feather = 0.5f)
+        MaskingConfig(expandX = 1.2f, expandY = 1.2f)
+        MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 1.2f, expandY = 1.2f)
         MaskingConfig(expandX = 3f, expandY = 3f, feather = 0f)
     }
 

@@ -118,9 +118,9 @@ internal class TiledFaceDetector(
             newIndex[i] = faces.size
             faces += f.copy(rect = r)
         }
-        val parts = merged.parts.mapNotNull { p ->
+        val parts = merged.allParts.mapNotNull { p ->
             val r = p.rect.clampTo(w.toFloat(), h.toFloat())
-            if (newIndex[p.face] < 0 || r.isEmpty) null else MergedPart(newIndex[p.face], r)
+            if (newIndex[p.face] < 0 || r.isEmpty) null else MergedPart(newIndex[p.face], r, p.covered)
         }
         val covers = merged.covers.mapNotNullTo(HashSet()) { newIndex[it].takeIf { f -> f >= 0 } }
         return DetectionOutcome(

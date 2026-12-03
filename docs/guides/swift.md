@@ -15,9 +15,12 @@ Related guides: [Providing your model](providing-your-model.md), [Score threshol
 ## What FaceBlur does and does not do in Swift
 
 - It finds faces with a model that your app provides and covers each with an opaque mask. There is no blur, no
-  pixelation and no transparent or partial style. The settings can only make masks larger: `MaskingConfiguration`
-  defaults to 1.6 times the box width and 1.8 times the box height, and these defaults are also the smallest values
-  allowed (up to 3.0).
+  pixelation and no transparent or partial style. `MaskingConfiguration` defaults to 1.6 times the box width and 1.8
+  times the box height (up to 3.0). Masks can be made smaller than the default down to 1.2 × 1.2 (`expandX`, `expandY`).
+  Below the default 1.6 × 1.8 a mask can leave forehead, chin, ears or hair visible. At 1.2 × 1.2 an `.ellipse` leaves
+  the corners of the detected face box uncovered; a `.rectangle` covers the whole box. Lower the expansion only after
+  checking your photos with faceblur-eval; `DetectorProfile.minMaskExpandX`/`minMaskExpandY` must be lowered as well,
+  because detected faces get the larger of the two.
 - File mode writes a new JPEG built from the masked pixels, without the source's metadata, unless you opt in to keep
   some (`FileOptions.metadata`, `MetadataPolicy.keepAllowlist`; each group keeps personal data in the output and works
   against data minimisation). In-memory mode changes pixels only; the encoder you use decides what a file contains.

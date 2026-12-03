@@ -86,8 +86,8 @@ public class DetectorProfile @JvmOverloads @Throws(FaceMaskException::class) con
     public val scoreThreshold: Float,           // required, finite, 0 < t < 1; no default
     public val expectedSha256: String,          // required, no default: SHA-256 of the model file, exactly 64 hex
                                                 // digits in either case; stored and returned in lower case
-    public val minMaskExpandX: Float = 1.6f,    // model-specific minimum, 1.6..3.0 (raised from 1.35 before 0.1.0)
-    public val minMaskExpandY: Float = 1.8f,    // model-specific minimum, 1.8..3.0 (raised from 1.55 before 0.1.0)
+    public val minMaskExpandX: Float = 1.6f,    // model-specific minimum, 1.2..3.0 (1.6..3.0 until 0.1.3)
+    public val minMaskExpandY: Float = 1.8f,    // model-specific minimum, 1.2..3.0 (1.8..3.0 until 0.1.3)
 ) { public class Builder { /* same fields; expectedSha256(String) takes a non-null value; build() validates and
                               throws InvalidConfiguration("expectedSha256") when no hash was set */ } }
 
@@ -279,8 +279,9 @@ public class ProfileCheckResult /* detections: List<FaceBox>, bestIoU: List<Floa
   at its sides by up to about 6 % of the box side at the default expansion, and the sliver never vanishes at any
   expansion (by geometry; up to about 2.5 % of the merged face's mask area at the default expansion). So when a kept box grows, its previous state stays as an extra mask of the
   same face, a *part mask*, unless its mask lies wholly inside the grown box's mask (exact test in box-normalised
-  coordinates at the smallest allowed expansion, ×1.6 / ×1.8, which then holds for every larger expansion; a
-  rectangle mask never needs one). A part mask is the mask that the higher threshold drew, bit for bit, so the
+  coordinates at the default expansion, ×1.6 / ×1.8, which then holds for every larger expansion; a
+  rectangle mask never needs one). Since 0.1.3 smaller expansions are allowed: below the default on either axis every
+  part mask is drawn, so the masks of every configuration valid before stay the same. A part mask is the mask that the higher threshold drew, bit for bit, so the
   property holds pixel for pixel, also at the image edges.
   - **Drawn geometry.** The stage draws every mask with both radii raised to at least 1 px around the same centre;
     every containment statement here is about these drawn masks, evaluated with the stage's float pixel test
@@ -325,7 +326,7 @@ public class ProfileCheckResult /* detections: List<FaceBox>, bestIoU: List<Floa
   the work: at least once every 65,536 units of work (and every 4,096 candidates).
 - **Detection floor.** 3,500 px for file mode, and the pixel limits (ADR 0002 decision 10).
 - **Mask geometry.** Shift up 0.08 × box height. For **detected faces**, the expansion per axis is the larger of the
-  profile's minimum and `MaskingConfig.expandX`/`expandY`; both are at least ×1.6 / ×1.8 and at most 3.0 (the floor was ×1.35 / ×1.55 in the design stage and was raised before 0.1.0).
+  profile's minimum and `MaskingConfig.expandX`/`expandY`; both are at most 3.0 and by default ×1.6 / ×1.8, which was also the floor until 0.1.3 (×1.35 / ×1.55 in the design stage, raised before 0.1.0). Since 0.1.3 both accept down to ×1.2 for both shapes (ADR 0002 decision 10).
   `Detection.masking` carries this effective `MaskingConfig`, so `toMaskPlan()` and the edit flow reproduce the
   instance's own masks. **Manual masks** (`Mask.manual`, `Mask.exact`, a caller's `MaskPlan`) keep the geometry the
   app passes, under the existing rules of ADR 0002; an app that wants the same expansion for a hand-drawn box passes
