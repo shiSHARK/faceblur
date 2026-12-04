@@ -21,6 +21,8 @@ the evaluation tool's formats and metrics are recorded in ADR 0014; amended 2026
 factor lowered from 64 to 32; the pre-parse walker is fuzzed on path-filtered push and dispatch, no schedule).
 Amendment (0.1.1): a caller-side hard limit for every pass, the contract run and the session creation on Android and
 iOS (decision 4 step 7, decision 5, decision 6; ADR 0010 decision 4).
+Amendment (0.1.3, project owner): optional score thresholds by face size, `DetectorProfile.sizeRules` (decisions 1
+and 3).
 
 ## Context
 
@@ -88,8 +90,12 @@ public class DetectorProfile @JvmOverloads @Throws(FaceMaskException::class) con
                                                 // digits in either case; stored and returned in lower case
     public val minMaskExpandX: Float = 1.6f,    // model-specific minimum, 1.2..3.0 (1.6..3.0 until 0.1.3)
     public val minMaskExpandY: Float = 1.8f,    // model-specific minimum, 1.2..3.0 (1.8..3.0 until 0.1.3)
-) { public class Builder { /* same fields; expectedSha256(String) takes a non-null value; build() validates and
-                              throws InvalidConfiguration("expectedSha256") when no hash was set */ } }
+    sizeRules: List<ScoreSizeRule>,             // 0.1.3, required in this constructor; the 0.1.2 constructor (the
+                                                // parameters above, @JvmOverloads) stays and means "no rules"
+) { public val sizeRules: List<ScoreSizeRule>   // read-only copy; empty by default
+    public class Builder { /* same fields; expectedSha256(String) takes a non-null value; build() validates and
+                              throws InvalidConfiguration("expectedSha256") when no hash was set; sizeRules(list) */ } }
+public class ScoreSizeRule(public val maxFaceSide: Int, public val scoreThreshold: Float)   // 0.1.3, decision 3
 
 public sealed class DetectionFormat {
     public class YuNetLayout public constructor() : DetectionFormat()
@@ -324,6 +330,32 @@ public class ProfileCheckResult /* detections: List<FaceBox>, bestIoU: List<Floa
   The candidates are stored in primitive arrays (four box values, the score and the cut flag per candidate), not as
   one object per box, so the memory at the bound stays at tens of megabytes. Cancellation is read in proportion to
   the work: at least once every 65,536 units of work (and every 4,096 candidates).
+- **Score thresholds by face size (0.1.3).** `DetectorProfile.sizeRules` holds up to 4 bands
+  `ScoreSizeRule(maxFaceSide, scoreThreshold)`. The size of a box is its shorter side in pixels of the model input of
+  the pass that found it, before mapping and clipping (NORMALIZED boxes: times the input width and height); it is what
+  the model saw, available exactly where the decoder filters scores, and one rule fits every photo size (a share of the
+  image would differ about 5 times between the whole-photo pass and a tile). The first rule with `maxFaceSide` at
+  least that size applies (the edge belongs to the rule), otherwise `scoreThreshold`. Validation: at most 4 rules;
+  `maxFaceSide` 4 to the smaller input side, strictly increasing; each threshold finite, above 0 and at most
+  `scoreThreshold`, non-decreasing with the side. Each pass decodes at the lowest threshold, checks every box it reads
+  (decision 5) and keeps a box only at or above the threshold of its size; this filter runs before the in-pass NMS, so
+  a box its rule rejects never suppresses another. The score of a kept box stays the model's own. Without rules the
+  lowest threshold is `scoreThreshold` and the decode is unchanged (the reference test of ADR 0009 and the golden
+  outputs are unchanged).
+  **What holds.** Rules may only lower thresholds, so every box a rule adds scores below `scoreThreshold`, that is
+  below every box of the profile without rules. The proof of the union property above needs only that every added
+  candidate scores below every existing one (the merge in score order first repeats the merge without the added
+  candidates). Hence, for calls that succeed: **G1** a profile with rules masks every pixel that the same profile
+  without rules masks; **G2** lowering the lowest threshold of the profile (the first rule's, or `scoreThreshold`
+  without rules) never removes or shrinks a mask, because the boxes it adds score below every other kept box. **What does
+  not hold:** lowering a higher threshold (`scoreThreshold` or a later rule's) while a rule keeps a lower one can move
+  masks: a newly admitted box can score above a box that only a rule admitted and win the merge against it. Lower
+  thresholds find more small faces and more false masks and can reach the per-photo limits of decision 6, which fail
+  closed; their messages then name the lowest rule threshold too. A face admitted only by a rule has a score below
+  `scoreThreshold`, so a check of the raw score against a value at or above `scoreThreshold` never counts it.
+  Tests: validation edges, band edges, NORMALIZED conversion, the filter before the in-pass NMS, G1 and G2 on random
+  model output through the tiler, merge and mask plan (pixel superset, library test and independent oracle),
+  `TOO_MANY_MASKS` with rules.
 - **Detection floor.** 3,500 px for file mode, and the pixel limits (ADR 0002 decision 10).
 - **Mask geometry.** Shift up 0.08 × box height. For **detected faces**, the expansion per axis is the larger of the
   profile's minimum and `MaskingConfig.expandX`/`expandY`; both are at most 3.0 and by default ×1.6 / ×1.8, which was also the floor until 0.1.3 (×1.35 / ×1.55 in the design stage, raised before 0.1.0). Since 0.1.3 both accept down to ×1.2 for both shapes (ADR 0002 decision 10).

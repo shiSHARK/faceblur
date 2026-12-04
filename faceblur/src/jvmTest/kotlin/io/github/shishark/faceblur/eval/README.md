@@ -104,3 +104,13 @@ A `GenericDetections` profile uses `"format": "GenericDetections"` and adds:
              "tensorLayout": "NCHW", "scaling": { "divisor": 255, "mean": [0, 0, 0], "std": [1, 1, 1] },
              "nmsInGraph": false }
 ```
+
+Optional score thresholds by face size (`DetectorProfile.sizeRules`, at most 4, checked like the library's own):
+
+```json
+"sizeRules": [ { "maxFaceSide": 24, "scoreThreshold": 0.3 }, { "maxFaceSide": 48, "scoreThreshold": 0.4 } ]
+```
+
+With size rules, each swept threshold takes the place of the profile's `scoreThreshold` in its row, and a rule
+threshold above it counts as that threshold (rules only lower). Measure each set of rules in its own run against the
+same profile without rules.

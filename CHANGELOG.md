@@ -19,6 +19,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Show it to the user. With the option off, the faces, masks and files are the same as in 0.1.2. New constructor
   `FaceMaskerConfig(masking, onnxThreads, largeFaceTileSkip)` and `Builder.largeFaceTileSkip`; the existing
   constructors are unchanged.
+- Optional score thresholds by face size: `DetectorProfile.sizeRules`, a list of up to 4 `ScoreSizeRule(maxFaceSide,
+  scoreThreshold)`, lets boxes up to a given size (the shorter box side in model-input pixels of the detector pass)
+  use a lower threshold than `scoreThreshold`; rules never raise a threshold. Kotlin: a new `DetectorProfile`
+  constructor whose last parameter is the rule list; Java: `DetectorProfile.Builder.sizeRules`; the 0.1.2
+  constructors are unchanged and mean "no rules", which gives exactly the results of 0.1.2. A profile with rules masks
+  every pixel the same profile without rules masks, and lowering the lowest threshold never removes or shrinks a mask;
+  changing a higher threshold while a rule keeps a lower one can move masks (see the score-threshold guide). The
+  `TOO_MANY_MASKS` and `TOO_MANY_NMS_PAIR_CHECKS` messages also name the lowest rule threshold. faceblur-eval reads
+  `"sizeRules"` in its profile file.
 
 ### Changed
 

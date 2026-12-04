@@ -199,6 +199,7 @@ final class io.github.shishark.faceblur/DetectorModel { // io.github.shishark.fa
 
 final class io.github.shishark.faceblur/DetectorProfile { // io.github.shishark.faceblur/DetectorProfile|null[0]
     constructor <init>(io.github.shishark.faceblur/DetectionFormat, kotlin/Int, kotlin/Int, kotlin/Float, kotlin/String, kotlin/Float = ..., kotlin/Float = ...) // io.github.shishark.faceblur/DetectorProfile.<init>|<init>(io.github.shishark.faceblur.DetectionFormat;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.String;kotlin.Float;kotlin.Float){}[0]
+    constructor <init>(io.github.shishark.faceblur/DetectionFormat, kotlin/Int, kotlin/Int, kotlin/Float, kotlin/String, kotlin/Float = ..., kotlin/Float = ..., kotlin.collections/List<io.github.shishark.faceblur/ScoreSizeRule>) // io.github.shishark.faceblur/DetectorProfile.<init>|<init>(io.github.shishark.faceblur.DetectionFormat;kotlin.Int;kotlin.Int;kotlin.Float;kotlin.String;kotlin.Float;kotlin.Float;kotlin.collections.List<io.github.shishark.faceblur.ScoreSizeRule>){}[0]
 
     final val expectedSha256 // io.github.shishark.faceblur/DetectorProfile.expectedSha256|{}expectedSha256[0]
         final fun <get-expectedSha256>(): kotlin/String // io.github.shishark.faceblur/DetectorProfile.expectedSha256.<get-expectedSha256>|<get-expectedSha256>(){}[0]
@@ -214,6 +215,8 @@ final class io.github.shishark.faceblur/DetectorProfile { // io.github.shishark.
         final fun <get-minMaskExpandY>(): kotlin/Float // io.github.shishark.faceblur/DetectorProfile.minMaskExpandY.<get-minMaskExpandY>|<get-minMaskExpandY>(){}[0]
     final val scoreThreshold // io.github.shishark.faceblur/DetectorProfile.scoreThreshold|{}scoreThreshold[0]
         final fun <get-scoreThreshold>(): kotlin/Float // io.github.shishark.faceblur/DetectorProfile.scoreThreshold.<get-scoreThreshold>|<get-scoreThreshold>(){}[0]
+    final val sizeRules // io.github.shishark.faceblur/DetectorProfile.sizeRules|{}sizeRules[0]
+        final fun <get-sizeRules>(): kotlin.collections/List<io.github.shishark.faceblur/ScoreSizeRule> // io.github.shishark.faceblur/DetectorProfile.sizeRules.<get-sizeRules>|<get-sizeRules>(){}[0]
 
     final fun equals(kotlin/Any?): kotlin/Boolean // io.github.shishark.faceblur/DetectorProfile.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // io.github.shishark.faceblur/DetectorProfile.hashCode|hashCode(){}[0]
@@ -229,6 +232,7 @@ final class io.github.shishark.faceblur/DetectorProfile { // io.github.shishark.
         final fun minMaskExpandX(kotlin/Float): io.github.shishark.faceblur/DetectorProfile.Builder // io.github.shishark.faceblur/DetectorProfile.Builder.minMaskExpandX|minMaskExpandX(kotlin.Float){}[0]
         final fun minMaskExpandY(kotlin/Float): io.github.shishark.faceblur/DetectorProfile.Builder // io.github.shishark.faceblur/DetectorProfile.Builder.minMaskExpandY|minMaskExpandY(kotlin.Float){}[0]
         final fun scoreThreshold(kotlin/Float): io.github.shishark.faceblur/DetectorProfile.Builder // io.github.shishark.faceblur/DetectorProfile.Builder.scoreThreshold|scoreThreshold(kotlin.Float){}[0]
+        final fun sizeRules(kotlin.collections/List<io.github.shishark.faceblur/ScoreSizeRule>): io.github.shishark.faceblur/DetectorProfile.Builder // io.github.shishark.faceblur/DetectorProfile.Builder.sizeRules|sizeRules(kotlin.collections.List<io.github.shishark.faceblur.ScoreSizeRule>){}[0]
     }
 }
 
@@ -564,6 +568,19 @@ final class io.github.shishark.faceblur/ProfileCheckResult { // io.github.shisha
         final fun <get-detections>(): kotlin.collections/List<io.github.shishark.faceblur/FaceBox> // io.github.shishark.faceblur/ProfileCheckResult.detections.<get-detections>|<get-detections>(){}[0]
 
     final fun toString(): kotlin/String // io.github.shishark.faceblur/ProfileCheckResult.toString|toString(){}[0]
+}
+
+final class io.github.shishark.faceblur/ScoreSizeRule { // io.github.shishark.faceblur/ScoreSizeRule|null[0]
+    constructor <init>(kotlin/Int, kotlin/Float) // io.github.shishark.faceblur/ScoreSizeRule.<init>|<init>(kotlin.Int;kotlin.Float){}[0]
+
+    final val maxFaceSide // io.github.shishark.faceblur/ScoreSizeRule.maxFaceSide|{}maxFaceSide[0]
+        final fun <get-maxFaceSide>(): kotlin/Int // io.github.shishark.faceblur/ScoreSizeRule.maxFaceSide.<get-maxFaceSide>|<get-maxFaceSide>(){}[0]
+    final val scoreThreshold // io.github.shishark.faceblur/ScoreSizeRule.scoreThreshold|{}scoreThreshold[0]
+        final fun <get-scoreThreshold>(): kotlin/Float // io.github.shishark.faceblur/ScoreSizeRule.scoreThreshold.<get-scoreThreshold>|<get-scoreThreshold>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // io.github.shishark.faceblur/ScoreSizeRule.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // io.github.shishark.faceblur/ScoreSizeRule.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // io.github.shishark.faceblur/ScoreSizeRule.toString|toString(){}[0]
 }
 
 final class io.github.shishark.faceblur/TensorInfo { // io.github.shishark.faceblur/TensorInfo|null[0]

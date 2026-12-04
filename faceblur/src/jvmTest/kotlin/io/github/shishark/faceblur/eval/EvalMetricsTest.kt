@@ -2,8 +2,10 @@
 package io.github.shishark.faceblur.eval
 
 import io.github.shishark.faceblur.DetectionFormat
+import io.github.shishark.faceblur.DetectorProfile
 import io.github.shishark.faceblur.FaceMaskException
 import io.github.shishark.faceblur.MaskShape
+import io.github.shishark.faceblur.ScoreSizeRule
 import io.github.shishark.faceblur.geometry.RectF
 import io.github.shishark.faceblur.jvm.GenericParityTest
 import io.github.shishark.faceblur.jvm.TestModels
@@ -132,6 +134,41 @@ class EvalMetricsTest {
         assertFailsWith<EvalInputError> { ProfileFile.parse(yunet.replace("640,", "640.5,")) }
         // The library's own checks apply.
         assertFailsWith<FaceMaskException.InvalidConfiguration> { ProfileFile.parse(yunet.replace("0.5", "1.0")) }
+    }
+
+    @Test
+    fun profileFileReadsOptionalSizeRules() {
+        val yunet = """{"format": "YuNetLayout", "inputWidth": 640, "inputHeight": 640, "scoreThreshold": 0.5,
+            "expectedSha256": "${TestModels.YUNET_SHA256}" RULES}"""
+        val rules = listOf(ScoreSizeRule(24, 0.3f), ScoreSizeRule(48, 0.4f))
+        val withRules = yunet.replace(
+            "RULES",
+            """, "sizeRules": [{"maxFaceSide": 24, "scoreThreshold": 0.3}, {"maxFaceSide": 48, "scoreThreshold": 0.4}]""",
+        )
+        val base = TestModels.yunetProfile()
+        val expected = DetectorProfile(
+            base.format,
+            base.inputWidth,
+            base.inputHeight,
+            base.scoreThreshold,
+            base.expectedSha256,
+            base.minMaskExpandX,
+            base.minMaskExpandY,
+            rules,
+        )
+        assertEquals(expected, ProfileFile.parse(withRules))
+        assertEquals(base, ProfileFile.parse(yunet.replace("RULES", "")))
+        assertEquals(base, ProfileFile.parse(yunet.replace("RULES", ", \"sizeRules\": []")))
+        assertFailsWith<EvalInputError> { ProfileFile.parse(yunet.replace("RULES", ", \"sizeRules\": 3")) }
+        assertFailsWith<EvalInputError> { ProfileFile.parse(yunet.replace("RULES", ", \"sizeRules\": [3]")) }
+        assertFailsWith<EvalInputError> {
+            ProfileFile.parse(yunet.replace("RULES", ", \"sizeRules\": [{\"maxFaceSide\": 24}]"))
+        }
+        // The library's own checks apply: a rule above the profile's threshold is refused.
+        val e = assertFailsWith<FaceMaskException.InvalidConfiguration> {
+            ProfileFile.parse(withRules.replace("0.4}", "0.6}"))
+        }
+        assertEquals("sizeRules", e.parameter)
     }
 
     @Test

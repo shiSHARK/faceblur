@@ -20,6 +20,8 @@ import io.github.shishark.faceblur.internal.runtime.PassOutput
 import io.github.shishark.faceblur.internal.runtime.SessionTimeout
 import io.github.shishark.faceblur.internal.runtime.StartedRun
 import io.github.shishark.faceblur.isFatal
+import io.github.shishark.faceblur.lowestThreshold
+import io.github.shishark.faceblur.thresholdFor
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
@@ -44,6 +46,13 @@ internal class OutputCheckFailed(
  * One detector pass with the app's model (ADR 0012 decisions 2 and 5): letterbox (top-left, black padding, never
  * upscaled), the input tensor the profile declares, one runtime run, the output checks, the format's decoder and the
  * in-pass NMS at IoU 0.3 (skipped only for [DetectionFormat.GenericDetections.nmsInGraph]).
+ *
+ * Score thresholds by face size ([DetectorProfile.sizeRules]): the decoders read every box at or above the lowest
+ * threshold (the first rule's, never above the pass's threshold), check it like any box, and keep it only when its
+ * score is at or above the threshold of its size: the first rule whose `maxFaceSide` is at least the box's shorter
+ * side in input-tensor pixels (before clipping), otherwise the pass's threshold. The filter runs before the in-pass
+ * NMS, so a box that its size rule rejects never suppresses another. The score stays the model's own. Without rules
+ * the lowest threshold is the pass's threshold and every decoded box is kept, exactly as before.
  *
  * Every check runs before any box is returned: a non-finite value the decoder reads, a score outside [0, 1] beyond
  * 1e-6, a box whose edges are not strictly ordered before clipping, a box beyond the technical bounds, an output
@@ -71,6 +80,7 @@ internal class ModelDetector(
     override var stageClock: StageClock? = null
 
     private val format = profile.format
+    private val sizeRules = profile.sizeRules
     private val outputNames: List<String> = ModelLoader.requiredOutputs(profile).map { it.name }
     private val inputShape: LongArray =
         if (layout() == TensorLayout.NCHW) {
@@ -407,6 +417,7 @@ internal class ModelDetector(
      * decoder.
      */
     private fun decodeYuNet(data: Map<String, FloatArray>, minScore: Float): List<DetectedFace> {
+        val lowest = sizeRules.lowestThreshold(minScore)
         val out = ArrayList<DetectedFace>()
         for (stride in YuNetShapes.STRIDES) {
             val cols = inputWidth / stride
@@ -421,7 +432,7 @@ internal class ModelDetector(
                     val clsScore = probability(cls[idx])
                     val objScore = probability(obj[idx])
                     val score = sqrt(clsScore * objScore).coerceAtMost(1f)
-                    if (score < minScore) continue
+                    if (score < lowest) continue
                     val dx = finite(bbox[idx * 4])
                     val dy = finite(bbox[idx * 4 + 1])
                     val dw = finite(bbox[idx * 4 + 2])
@@ -432,7 +443,7 @@ internal class ModelDetector(
                     val h = exp(dh) * s
                     val x1 = cx - w / 2f
                     val y1 = cy - h / 2f
-                    out += checkedBox(x1, y1, x1 + w, y1 + h, score)
+                    keepBySize(out, checkedBox(x1, y1, x1 + w, y1 + h, score), minScore)
                 }
             }
         }
@@ -460,15 +471,16 @@ internal class ModelDetector(
             if (byRows) values[row * k + col] else values[col * n + row]
         val xScale = if (f.coordinates == CoordinateSpace.NORMALIZED) inputWidth.toFloat() else 1f
         val yScale = if (f.coordinates == CoordinateSpace.NORMALIZED) inputHeight.toFloat() else 1f
+        val lowest = sizeRules.lowestThreshold(minScore)
         val out = ArrayList<DetectedFace>()
         for (row in 0 until n) {
             val score = probability(at(scores, sk, row, f.scoreColumn))
-            if (score < minScore) continue
+            if (score < lowest) continue
             val a = finite(at(boxes, bk, row, f.boxColumn)) * xScale
             val b = finite(at(boxes, bk, row, f.boxColumn + 1)) * yScale
             val c = finite(at(boxes, bk, row, f.boxColumn + 2)) * xScale
             val d = finite(at(boxes, bk, row, f.boxColumn + 3)) * yScale
-            out +=
+            val box =
                 when (f.boxFormat) {
                     BoxFormat.XYXY -> checkedBox(a, b, c, d, score)
 
@@ -480,8 +492,23 @@ internal class ModelDetector(
                         checkedBox(left, top, left + c, top + d, score)
                     }
                 }
+            keepBySize(out, box, minScore)
         }
         return out
+    }
+
+    /**
+     * Adds the checked [box] (input-tensor pixels) to [out] when its score meets the threshold of its size
+     * ([DetectorProfile.sizeRules]; [minScore] when no rule fits). Without rules every box reaching here already
+     * meets [minScore] and is added.
+     */
+    private fun keepBySize(out: MutableList<DetectedFace>, box: DetectedFace, minScore: Float) {
+        if (sizeRules.isNotEmpty()) {
+            val r = box.rect
+            val side = min(r.right - r.left, r.bottom - r.top)
+            if (box.score < sizeRules.thresholdFor(side, minScore)) return
+        }
+        out += box
     }
 
     /**

@@ -80,7 +80,10 @@ fun createMasker(model: DetectorModel): FaceMasker = FaceMasker(model)
 ```
 
 The example profile above shows the shape of a profile. It is not a recommendation of a model or of a threshold, and it
-says nothing about any model's licence or its suitability for your photos. `DetectionFormat.YuNetLayout` describes
+says nothing about any model's licence or its suitability for your photos. An optional last parameter, `sizeRules`
+(from 0.1.3), lets smaller faces use lower score thresholds; read
+[Score threshold](score-threshold.md#optional-lower-thresholds-for-smaller-faces-size-rules), including what it does
+not promise, before you use it. `DetectionFormat.YuNetLayout` describes
 one named-output layout; `DetectionFormat.GenericDetections` describes decoded rows or columns of boxes and scores
 for other models. Read the asset or resource bytes with
 your platform's own API and pass them to `ModelSource.fromBytes`, or pass a regular file's path to

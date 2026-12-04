@@ -703,12 +703,15 @@ public class FaceMasker private constructor(
         if (fromModel) {
             FaceMaskException.ModelOutputInvalid(
                 listOf(ModelDetector.TOO_MANY_MASKS),
-                MaskLimitText.area(plan.masks.size, limits.minScore, e.area, e.limit),
+                MaskLimitText.area(plan.masks.size, limits.minScore, e.area, e.limit, lowestThreshold()),
             )
         } else {
             MaskWrite.planWorkLimit(plan, e)
         }
     }
+
+    /** The lowest threshold of this instance's detection: the first size rule's, or the score threshold. */
+    private fun lowestThreshold(): Float = profile.sizeRules.lowestThreshold(limits.minScore)
 
     private var stageSeamsForTest: StageSeams? = null
 
@@ -750,8 +753,15 @@ public class FaceMasker private constructor(
             val pairs = e.pairChecks
             val detail =
                 when {
-                    masks != null -> MaskLimitText.count(masks, e.maskLimit, limits.minScore)
-                    pairs != null -> MaskLimitText.nmsPairChecks(pairs, e.pairCheckLimit, limits.minScore)
+                    masks != null -> MaskLimitText.count(masks, e.maskLimit, limits.minScore, lowestThreshold())
+
+                    pairs != null -> MaskLimitText.nmsPairChecks(
+                        pairs,
+                        e.pairCheckLimit,
+                        limits.minScore,
+                        lowestThreshold(),
+                    )
+
                     else -> null
                 }
             throw FaceMaskException.ModelOutputInvalid(e.findings, detail)

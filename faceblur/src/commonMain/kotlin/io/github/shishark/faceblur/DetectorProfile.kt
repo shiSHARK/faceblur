@@ -15,12 +15,14 @@ import kotlin.jvm.JvmOverloads
  * colour order, value scaling or box format) can find no faces and still report success. FaceBlur cannot see this
  * from the file or from the output. Check a setup with your own test image and known face boxes.
  *
+ * Two constructors: the one of 0.1.2 (every box uses [scoreThreshold]) and this one, whose last parameter
+ * [sizeRules] is required (pass an empty list for none) and lets smaller faces use lower thresholds.
+ *
  * Immutable and thread-safe.
  *
  * @throws FaceMaskException.InvalidConfiguration when a value is outside its range (the exception names it).
  */
 public class DetectorProfile
-@JvmOverloads
 @Throws(FaceMaskException::class)
 constructor(
     /** The layout of the model's input and output. */
@@ -45,6 +47,14 @@ constructor(
      * whose message gives the pair checks reached, this threshold and the same advice. If
      * the model filters scores inside its graph, faces below that cut-off are lost even when this threshold is lower,
      * and FaceBlur cannot detect this.
+     *
+     * With [sizeRules], smaller boxes can use lower thresholds; this value is the highest threshold of the profile
+     * and applies to every box no rule fits. What holds then, for calls that succeed: (G1) a profile with rules masks
+     * every pixel the same profile without rules masks; (G2) lowering the lowest threshold of the profile (the first
+     * rule's, or this value without rules) never removes or shrinks a mask. It does not hold for a higher threshold:
+     * lowering this value, or a later rule's, while a rule keeps a lower one can move masks, because a new
+     * higher-scored box can then win the merge against a box that only a rule admitted; compare such profiles with
+     * faceblur-eval.
      */
     public val scoreThreshold: Float,
     /**
@@ -65,7 +75,34 @@ constructor(
      * default need both lowered; below the default a mask can leave parts of a face visible.
      */
     public val minMaskExpandY: Float = DEFAULT_MIN_EXPAND_Y,
+    sizeRules: List<ScoreSizeRule>,
 ) {
+    /**
+     * The profile without [sizeRules] (the constructor of 0.1.2, unchanged): every box uses [scoreThreshold].
+     *
+     * @throws FaceMaskException.InvalidConfiguration when a value is outside its range (the exception names it).
+     */
+    @JvmOverloads
+    @Throws(FaceMaskException::class)
+    public constructor(
+        format: DetectionFormat,
+        inputWidth: Int,
+        inputHeight: Int,
+        scoreThreshold: Float,
+        expectedSha256: String,
+        minMaskExpandX: Float = DEFAULT_MIN_EXPAND_X,
+        minMaskExpandY: Float = DEFAULT_MIN_EXPAND_Y,
+    ) : this(
+        format,
+        inputWidth,
+        inputHeight,
+        scoreThreshold,
+        expectedSha256,
+        minMaskExpandX,
+        minMaskExpandY,
+        emptyList(),
+    )
+
     /**
      * The SHA-256 of the model you approved, in lower case. [DetectorModel.load] hashes the bytes right after the
      * size check and refuses a model with another hash before any part of it is parsed or reaches a runtime
@@ -73,6 +110,29 @@ constructor(
      * this value hard-coded in the app's code, not next to the model.
      */
     public val expectedSha256: String = expectedSha256.lowercase()
+
+    /**
+     * Optional score thresholds by face size; empty by default (read-only copy). Lets smaller faces use a lower
+     * threshold than [scoreThreshold]; never higher. Adding rules never removes or shrinks a mask compared with the
+     * profile without them. Lower thresholds find more small faces and more false masks; choose them with
+     * faceblur-eval.
+     *
+     * The size of a box is its shorter side in pixels of the model input of the pass that found it (for
+     * [CoordinateSpace.NORMALIZED], the box values times the input width and height), before it is mapped to the
+     * image or clipped; the same face is larger in a tile than in the whole-photo pass. The first rule whose
+     * [ScoreSizeRule.maxFaceSide] is at least that size applies (a box exactly at [ScoreSizeRule.maxFaceSide] uses
+     * that rule); a box larger than every rule uses [scoreThreshold]. A face kept by a rule reports the model's own
+     * score, which is below [scoreThreshold]. Every pass decodes at the lowest threshold, so the output checks of
+     * every pass also cover the boxes at the lower thresholds, and more boxes can reach the per-photo limits
+     * described at [scoreThreshold] (the call then fails safely). See [scoreThreshold] for what holds and what does
+     * not when thresholds change.
+     *
+     * Allowed: at most 4 rules; [ScoreSizeRule.maxFaceSide] from 4 to the smaller of [inputWidth] and
+     * [inputHeight], strictly increasing; each [ScoreSizeRule.scoreThreshold] finite, above 0 and at most
+     * [scoreThreshold], and not lower than the threshold of the rule before it. Otherwise
+     * [FaceMaskException.InvalidConfiguration] names `sizeRules`.
+     */
+    public val sizeRules: List<ScoreSizeRule> = sizeRules.readOnly()
 
     init {
         val side = MIN_INPUT_SIDE..MAX_INPUT_SIDE
@@ -101,6 +161,37 @@ constructor(
         if (!SHA256_PATTERN.matches(this.expectedSha256)) {
             throw FaceMaskException.InvalidConfiguration("expectedSha256", "64 hexadecimal digits")
         }
+        checkSizeRules()
+    }
+
+    private fun checkSizeRules() {
+        val rules = sizeRules
+        if (rules.size > ScoreSizeRule.MAX_RULES) {
+            throw FaceMaskException.InvalidConfiguration("sizeRules", "at most ${ScoreSizeRule.MAX_RULES} rules")
+        }
+        val sides = ScoreSizeRule.MIN_FACE_SIDE..minOf(inputWidth, inputHeight)
+        for (i in rules.indices) {
+            val rule = rules[i]
+            if (rule.maxFaceSide !in sides) {
+                throw FaceMaskException.InvalidConfiguration("sizeRules", "maxFaceSide $sides")
+            }
+            if (i > 0 && rule.maxFaceSide <= rules[i - 1].maxFaceSide) {
+                throw FaceMaskException.InvalidConfiguration("sizeRules", "maxFaceSide strictly increasing")
+            }
+            val t = rule.scoreThreshold
+            if (!(t.isFinite() && t > 0f && t <= scoreThreshold)) {
+                throw FaceMaskException.InvalidConfiguration(
+                    "sizeRules",
+                    "scoreThreshold finite, greater than 0 and at most the profile's scoreThreshold $scoreThreshold",
+                )
+            }
+            if (i > 0 && t < rules[i - 1].scoreThreshold) {
+                throw FaceMaskException.InvalidConfiguration(
+                    "sizeRules",
+                    "scoreThreshold not decreasing as maxFaceSide increases",
+                )
+            }
+        }
     }
 
     /** True when [other] is a [DetectorProfile] with the same values (the hash is stored in lower case). */
@@ -111,24 +202,28 @@ constructor(
         scoreThreshold.toBits() == other.scoreThreshold.toBits() &&
         minMaskExpandX.toBits() == other.minMaskExpandX.toBits() &&
         minMaskExpandY.toBits() == other.minMaskExpandY.toBits() &&
-        expectedSha256 == other.expectedSha256
+        expectedSha256 == other.expectedSha256 &&
+        sizeRules == other.sizeRules
 
-    /** Hash code consistent with [equals]. */
-    override fun hashCode(): Int = listOf(
-        format,
-        inputWidth,
-        inputHeight,
-        scoreThreshold.toBits(),
-        minMaskExpandX.toBits(),
-        minMaskExpandY.toBits(),
-        expectedSha256,
-    ).hashCode()
+    /** Hash code consistent with [equals] (without rules, the same value as in 0.1.2). */
+    override fun hashCode(): Int {
+        val values = listOf(
+            format,
+            inputWidth,
+            inputHeight,
+            scoreThreshold.toBits(),
+            minMaskExpandX.toBits(),
+            minMaskExpandY.toBits(),
+            expectedSha256,
+        )
+        return if (sizeRules.isEmpty()) values.hashCode() else (values + listOf(sizeRules)).hashCode()
+    }
 
-    /** Debug text with every value. */
+    /** Debug text with every value (the rules only when there are any). */
     override fun toString(): String =
         "DetectorProfile(format=$format, inputWidth=$inputWidth, inputHeight=$inputHeight, " +
             "scoreThreshold=$scoreThreshold, expectedSha256=$expectedSha256, minMaskExpandX=$minMaskExpandX, " +
-            "minMaskExpandY=$minMaskExpandY)"
+            "minMaskExpandY=$minMaskExpandY" + (if (sizeRules.isEmpty()) "" else ", sizeRules=$sizeRules") + ")"
 
     /**
      * Builder for Java callers. [format], the input size, [scoreThreshold] and [expectedSha256] have no default:
@@ -142,6 +237,7 @@ constructor(
         private var minMaskExpandX = DEFAULT_MIN_EXPAND_X
         private var minMaskExpandY = DEFAULT_MIN_EXPAND_Y
         private var expectedSha256: String? = null
+        private var sizeRules: List<ScoreSizeRule> = emptyList()
 
         /** Sets [DetectorProfile.format]. */
         public fun format(value: DetectionFormat): Builder = apply { format = value }
@@ -164,6 +260,9 @@ constructor(
         /** Sets [DetectorProfile.expectedSha256] (required; Java `null` is a `NullPointerException` here). */
         public fun expectedSha256(value: String): Builder = apply { expectedSha256 = value }
 
+        /** Sets [DetectorProfile.sizeRules] (optional; empty by default). The list is copied by [build]. */
+        public fun sizeRules(value: List<ScoreSizeRule>): Builder = apply { sizeRules = value }
+
         /** Builds and validates the profile. */
         @Throws(FaceMaskException::class)
         public fun build(): DetectorProfile = DetectorProfile(
@@ -174,6 +273,7 @@ constructor(
             expectedSha256 ?: throw FaceMaskException.InvalidConfiguration("expectedSha256", "required"),
             minMaskExpandX,
             minMaskExpandY,
+            sizeRules,
         )
     }
 

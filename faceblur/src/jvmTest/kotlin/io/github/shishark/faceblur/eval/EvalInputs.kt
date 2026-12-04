@@ -8,6 +8,7 @@ import io.github.shishark.faceblur.DetectionFormat
 import io.github.shishark.faceblur.DetectorProfile
 import io.github.shishark.faceblur.PixelScaling
 import io.github.shishark.faceblur.RowLayout
+import io.github.shishark.faceblur.ScoreSizeRule
 import io.github.shishark.faceblur.TensorLayout
 import io.github.shishark.faceblur.jvm.Json
 
@@ -79,7 +80,9 @@ internal object GroundTruthFile {
  * A `GenericDetections` profile adds an object `"generic"` with `boxesOutput`, `boxColumn`, `scoresOutput` (or null),
  * `scoreColumn`, `rows` (ROWS, COLUMNS), `boxFormat` (XYXY, XYWH, CXCYWH), `coordinates` (INPUT_PIXELS, NORMALIZED),
  * `colorOrder` (RGB, BGR), `tensorLayout` (NCHW, NHWC), `scaling` ({ "divisor": 1, "mean": [0, 0, 0],
- * "std": [1, 1, 1] }) and optionally `nmsInGraph`. Every value is checked by the library's own constructors.
+ * "std": [1, 1, 1] }) and optionally `nmsInGraph`. Optional `"sizeRules"`: a list of
+ * `{ "maxFaceSide": 24, "scoreThreshold": 0.3 }` objects ([DetectorProfile.sizeRules]). Every value is checked by
+ * the library's own constructors.
  */
 internal object ProfileFile {
     fun parse(text: String): DetectorProfile {
@@ -105,7 +108,17 @@ internal object ProfileFile {
             sha,
             p["minMaskExpandX"]?.let { float(p, "minMaskExpandX") } ?: base.minMaskExpandX,
             p["minMaskExpandY"]?.let { float(p, "minMaskExpandY") } ?: base.minMaskExpandY,
+            sizeRules(p),
         )
+    }
+
+    private fun sizeRules(p: Map<*, *>): List<ScoreSizeRule> {
+        val list = p["sizeRules"] ?: return emptyList()
+        if (list !is List<*>) throw EvalInputError("profile: \"sizeRules\" must be a list")
+        return list.map {
+            val rule = it as? Map<*, *> ?: throw EvalInputError("profile: \"sizeRules\" must hold objects")
+            ScoreSizeRule(int(rule, "maxFaceSide"), float(rule, "scoreThreshold"))
+        }
     }
 
     private fun generic(g: Map<*, *>): DetectionFormat.GenericDetections {

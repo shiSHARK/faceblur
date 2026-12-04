@@ -305,24 +305,34 @@ internal object MaskLimitText {
     private const val ADVICE =
         "the score threshold is very likely too low for this model; check it with faceblur-eval."
 
-    /** `TOO_MANY_MASKS` from the count limit: [masks] masks of the model's plan at [threshold], above [limit]. */
-    fun count(masks: Long, limit: Int, threshold: Float): String =
-        "${masks(masks)} at score threshold $threshold ${verb(masks, "exceeds", "exceed")} the limit of " +
+    /**
+     * `TOO_MANY_MASKS` from the count limit: [masks] masks of the model's plan at [threshold], above [limit].
+     * [lowest]: the lowest threshold of the profile's size rules (named when below [threshold]).
+     */
+    fun count(masks: Long, limit: Int, threshold: Float, lowest: Float = threshold): String =
+        "${masks(masks)} at ${thresholds(threshold, lowest)} ${verb(masks, "exceeds", "exceed")} the limit of " +
             "${grouped(limit.toLong())}: $ADVICE"
 
     /** `TOO_MANY_MASKS` from the work limit: the summed working [area] of [masks] masks above [limit]. */
-    fun area(masks: Int, threshold: Float, area: Long, limit: Long): String =
-        "${masks(masks.toLong())} at score threshold $threshold ${verb(masks.toLong(), "has", "have")} a summed " +
-            "working area of ${grouped(area)} pixels, above the limit of ${grouped(limit)}: $ADVICE"
+    fun area(masks: Int, threshold: Float, area: Long, limit: Long, lowest: Float = threshold): String =
+        "${masks(masks.toLong())} at ${thresholds(threshold, lowest)} ${verb(masks.toLong(), "has", "have")} a " +
+            "summed working area of ${grouped(area)} pixels, above the limit of ${grouped(limit)}: $ADVICE"
 
     /**
      * `TOO_MANY_NMS_PAIR_CHECKS`: the in-pass duplicate removal of one photo stopped at [pairChecks] pair checks
      * (one above [limit]) at [threshold]. The same advice as the mask limits: such work comes from far too many boxes.
      */
-    fun nmsPairChecks(pairChecks: Long, limit: Long, threshold: Float): String =
+    fun nmsPairChecks(pairChecks: Long, limit: Long, threshold: Float, lowest: Float = threshold): String =
         "${if (pairChecks == 1L) "1 box pair check" else "${grouped(pairChecks)} box pair checks"} of the " +
-            "duplicate removal at score threshold $threshold ${verb(pairChecks, "exceeds", "exceed")} the limit of " +
-            "${grouped(limit)}: $ADVICE"
+            "duplicate removal at ${thresholds(threshold, lowest)} ${verb(pairChecks, "exceeds", "exceed")} the " +
+            "limit of ${grouped(limit)}: $ADVICE"
+
+    /** "score threshold T", and the lowest size-rule threshold when one is below it. */
+    private fun thresholds(threshold: Float, lowest: Float): String = if (lowest < threshold) {
+        "score threshold $threshold (size rules down to $lowest)"
+    } else {
+        "score threshold $threshold"
+    }
 
     /** `InvalidConfiguration("masks")` for an app's plan of [masks] masks (count limit). */
     fun planCount(masks: Int): String = planCount(masks.toLong())

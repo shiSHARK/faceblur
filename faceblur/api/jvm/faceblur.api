@@ -96,6 +96,8 @@ public final class io/github/shishark/faceblur/DetectorProfile {
 	public fun <init> (Lio/github/shishark/faceblur/DetectionFormat;IIFLjava/lang/String;F)V
 	public fun <init> (Lio/github/shishark/faceblur/DetectionFormat;IIFLjava/lang/String;FF)V
 	public synthetic fun <init> (Lio/github/shishark/faceblur/DetectionFormat;IIFLjava/lang/String;FFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/shishark/faceblur/DetectionFormat;IIFLjava/lang/String;FFLjava/util/List;)V
+	public synthetic fun <init> (Lio/github/shishark/faceblur/DetectionFormat;IIFLjava/lang/String;FFLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getExpectedSha256 ()Ljava/lang/String;
 	public final fun getFormat ()Lio/github/shishark/faceblur/DetectionFormat;
@@ -104,6 +106,7 @@ public final class io/github/shishark/faceblur/DetectorProfile {
 	public final fun getMinMaskExpandX ()F
 	public final fun getMinMaskExpandY ()F
 	public final fun getScoreThreshold ()F
+	public final fun getSizeRules ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -117,6 +120,7 @@ public final class io/github/shishark/faceblur/DetectorProfile$Builder {
 	public final fun minMaskExpandX (F)Lio/github/shishark/faceblur/DetectorProfile$Builder;
 	public final fun minMaskExpandY (F)Lio/github/shishark/faceblur/DetectorProfile$Builder;
 	public final fun scoreThreshold (F)Lio/github/shishark/faceblur/DetectorProfile$Builder;
+	public final fun sizeRules (Ljava/util/List;)Lio/github/shishark/faceblur/DetectorProfile$Builder;
 }
 
 public final class io/github/shishark/faceblur/ExpectedFace {
@@ -583,6 +587,15 @@ public final class io/github/shishark/faceblur/RowLayout : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/shishark/faceblur/RowLayout;
 	public static fun values ()[Lio/github/shishark/faceblur/RowLayout;
+}
+
+public final class io/github/shishark/faceblur/ScoreSizeRule {
+	public fun <init> (IF)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxFaceSide ()I
+	public final fun getScoreThreshold ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/shishark/faceblur/TensorInfo {

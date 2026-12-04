@@ -128,7 +128,10 @@ func makeMasker() async throws -> FaceMasker {
 }
 ```
 
-`ModelSource.data(Data)` takes model bytes you already hold in memory. The model, its licence and its training data are
+`DetectorProfile` also takes an optional last parameter `sizeRules: [ScoreSizeRule]` (from 0.1.3; default `[]`) that
+lets smaller faces use lower score thresholds; read
+[Score threshold](score-threshold.md#optional-lower-thresholds-for-smaller-faces-size-rules), including what it does
+not promise, before you use it. `ModelSource.data(Data)` takes model bytes you already hold in memory. The model, its licence and its training data are
 your responsibility. Load the model once and share the `DetectorModel` between maskers; create one `FaceMasker` per
 parallel worker and call `close()` when you are done with it.
 

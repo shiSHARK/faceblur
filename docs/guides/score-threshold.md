@@ -99,6 +99,52 @@ missed; the tool says `image N: unreadable` and never prints a name. Re-run the 
 the profile. The tool's own reference, including `--per-image`, `--overlays` and `--json`, is in the
 [tool's README](../../faceblur/src/jvmTest/kotlin/io/github/shishark/faceblur/eval/README.md).
 
+## Optional: lower thresholds for smaller faces (size rules)
+
+Small, distant faces often get lower scores than large ones. `DetectorProfile.sizeRules` (from 0.1.3) lets boxes up
+to a given size use a lower threshold than `scoreThreshold`; larger boxes keep `scoreThreshold`. Rules never raise a
+threshold. They are optional: without them nothing changes.
+
+```kotlin
+import io.github.shishark.faceblur.DetectionFormat
+import io.github.shishark.faceblur.DetectorProfile
+import io.github.shishark.faceblur.ScoreSizeRule
+
+val profile = DetectorProfile(
+    DetectionFormat.YuNetLayout(), 640, 640,
+    scoreThreshold = 0.5f,
+    expectedSha256 = "<64 hexadecimal digits>",
+    sizeRules = listOf(
+        ScoreSizeRule(maxFaceSide = 16, scoreThreshold = 0.3f), // boxes up to 16 px: 0.3
+        ScoreSizeRule(maxFaceSide = 32, scoreThreshold = 0.4f), // boxes above 16 and up to 32 px: 0.4
+    ), // larger boxes: 0.5
+)
+```
+
+Swift: `DetectorProfile(..., sizeRules: [ScoreSizeRule(maxFaceSide: 16, scoreThreshold: 0.3)])`. Java:
+`new DetectorProfile.Builder()...sizeRules(List.of(new ScoreSizeRule(16, 0.3f))).build()`.
+
+- **What "size" means.** The shorter side of the box in pixels of the model input, in the detector pass that found
+  it (for `NORMALIZED` boxes: the box values times the input width and height). The same face is larger in a tile
+  than in the whole-photo pass, which shrinks the photo to the model input. The first rule whose `maxFaceSide` is at
+  least that size applies; a box exactly at `maxFaceSide` uses that rule.
+- **Allowed values.** At most 4 rules; `maxFaceSide` from 4 to the smaller input side, strictly increasing; each
+  threshold above 0, at most `scoreThreshold`, and not lower than the threshold of the rule before it. Anything else is
+  refused with `InvalidConfiguration("sizeRules")`.
+- **What holds** (for calls that succeed): a profile with rules masks every pixel that the same profile without
+  rules masks, and lowering the lowest threshold of the profile (the first rule's) never removes or shrinks a mask.
+- **What does not hold.** Raising or lowering a *higher* threshold (`scoreThreshold` or a later rule's) while a
+  rule keeps a lower one can move masks: a box that is newly admitted can score above a box that only a rule admitted
+  and win the merge against it, so some pixels masked before may no longer be masked. Compare such profiles with
+  faceblur-eval before you ship them.
+- **The price.** Lower thresholds find more small faces and also more false masks on things that are not faces, and
+  more work. They can reach the per-photo limits below; the error message then names the lowest rule threshold as
+  well. A face kept by a rule reports the model's own score, which is below `scoreThreshold`.
+
+> **Warning.** Size rules are part of your threshold choice: you are responsible for them. Measure each set of rules
+> with faceblur-eval (its profile file takes the same `"sizeRules"`) against the same profile without rules, on your
+> own photos, and re-measure when you change the model, the input size or the rules.
+
 ## The limits that fail safely
 
 Two per-photo limits exist so that a threshold that is far too low for the model cannot run for a long time or use a
