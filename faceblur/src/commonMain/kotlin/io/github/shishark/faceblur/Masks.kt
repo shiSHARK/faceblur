@@ -50,7 +50,7 @@ public class Mask private constructor(
      * Corner radius in pixels of a [MaskShape.RECTANGLE] mask: 0 (square corners, also always for
      * [MaskShape.ELLIPSE]) to min([radiusX], [radiusY]). For [fromFace] and [manual] it is
      * [MaskingConfig.cornerRadius] × the shorter radius, reduced where needed so that the corner never cuts into the
-     * box. Since 0.1.3.
+     * box (every pixel that overlaps the box is as opaque as with square corners). Since 0.1.3.
      */
     public val cornerRadius: Float,
 ) {
@@ -84,7 +84,7 @@ public class Mask private constructor(
          * The mask for a detected face: the box expanded by [MaskingConfig.expandX] and [MaskingConfig.expandY] and
          * moved up by 0.08 × the box height (the measured geometry), with the config's shape. A
          * [MaskShape.RECTANGLE] gets the config's [MaskingConfig.cornerRadius], reduced where needed so that the
-         * corner never cuts into the box.
+         * corner never cuts into the box or into a pixel that overlaps it.
          *
          * @throws FaceMaskException.InvalidConfiguration (`box`) when the box has no width or height.
          */

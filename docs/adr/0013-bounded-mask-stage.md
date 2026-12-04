@@ -186,16 +186,24 @@ proof notes:
   rounded end when x² + (y − (b − a))² <= a². With x² <= a²(1 − y²/b²) this follows from
   (y − b + a)² <= a²y²/b², i.e. y − b + a <= a·y/b, i.e. y·(1 − a/b) <= b − a, true for y <= b. So a RECTANGLE
   never covers less than an ELLIPSE with the same expansion, for any c.
-- **The cap.** For a detected or manual box the corner radius is r = min(c·min(a, b), rMax). With dx and dy the
-  smallest margins of the box inside the mask's rectangle per axis (with the fixed shift of 0.08 × height, a lower box
-  corner binds vertically), the corner arc passes outside the box corner when (r − dx)² + (r − dy)² <= r², which holds
-  for every r <= dx + dy + √(2·dx·dy) (for r below the lower root the corner is in the straight part, since that root
-  is at most max(dx, dy)). The margins are taken from the float geometry as drawn, in double precision, less 0.05 px
-  plus 10⁻⁴ of the larger radius (as the part test), and rMax is rounded down to a float. A margin at or below 0 gives
-  square corners. At the default expansion the cap does not bind for a square box; at 1.2 × 1.2 it limits r to about
-  0.18 of the box side. `Mask.exact` takes r in pixels as given (0 to min(rx, ry), no cap). Tests: every pixel centre
-  of random boxes inside the opaque mask for expansions 1.2 to 3 and c in [0, 1], and a negative control without the
-  cap at 1.2 × 1.2 and c = 1.
+- **The cap.** For a detected or manual box the corner radius is r = min(c·min(a, b), rMax). A pixel is fully opaque,
+  for every feather, when its centre lies in the opaque core (gauge λ <= 1; the feather lies outside it), and the pixel
+  [x, x + 1] × [y, y + 1] overlaps the box with positive area only when its centre lies less than half a pixel outside
+  the box on each axis. The cap therefore keeps the box grown by half a pixel per side inside the core. With dx and dy
+  the smallest margins of that grown box inside the mask's rectangle per axis (with the fixed shift of 0.08 × height, a
+  lower box corner binds vertically), the corner arc passes outside its corner when (r − dx)² + (r − dy)² <= r², which
+  holds for every r <= dx + dy + √(2·dx·dy) (for r below the lower root the corner is in the straight part, since that
+  root is at most max(dx, dy)); the grown box is convex, so its corners decide. The margins are taken from the float
+  geometry as drawn, in double precision, less the half pixel and less 0.05 px plus 10⁻⁴ of the larger radius (as the
+  part test), and rMax is rounded down to a float. A margin at or below 0 gives square corners. Either way every pixel
+  that overlaps the box is exactly as opaque as with c = 0 (fully opaque when the corners are rounded), at every
+  expansion, corner radius and feather. At the default
+  expansion the cap does not bind for a square box; at 1.2 × 1.2 it limits r to about 0.18 of the box side less about
+  2 px, and a square box below about 28 px gets square corners. `Mask.exact` takes r in pixels as given (0 to
+  min(rx, ry), no cap). Tests: every pixel centre of random boxes inside the opaque mask for expansions 1.2 to 3 and
+  c in [0, 1]; every pixel that overlaps random boxes with sub-pixel edges rendered fully opaque, as with square
+  corners, with and without feather; negative controls without the cap and with the cap of the box alone (without the
+  half pixel) at 1.2 × 1.2.
 - **Part masks.** The part test (`PartCover`) proves a part's ELLIPSE inside the face's ellipse at the default
   expansion. For rounded rectangles the merge also tests whether the part's RECTANGLE lies inside the face's ellipse
   at the default expansion (its four corners, with the same margins). In the face ellipse's unit frame the offset of

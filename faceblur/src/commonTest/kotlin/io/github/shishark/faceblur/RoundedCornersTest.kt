@@ -291,7 +291,7 @@ class RoundedCornersTest {
     /**
      * Exhaustive near the cap: square and flat boxes at 1.2 × 1.2 with corner 1, sub-pixel positions, through the
      * exact geometry (containsPixel), and through the cap formula: at the default 1.6 × 1.8 the cap never binds for a
-     * square box; at 1.2 × 1.2 it limits the radius to about 0.18 of the box side.
+     * square box; at 1.2 × 1.2 it limits the radius to about 0.18 of the box side less about 2 px.
      */
     @Test
     fun theCapAtTheSmallestExpansionAndAtTheDefault() {
@@ -304,8 +304,9 @@ class RoundedCornersTest {
             200f,
             MaskingConfig(shape = rect, expandX = 1.2f, expandY = 1.2f, cornerRadius = 1f),
         )
-        // dx = 20, dy = 4 (the shift), less the margins: r <= dx + dy + sqrt(2 dx dy) = 36.6.
-        val margin = 0.05 + 1e-4 * 120
+        // dx = 20, dy = 4 (the shift), less the margins (half a pixel for the pixels that overlap the box, plus the
+        // float margin): r <= dx + dy + sqrt(2 dx dy) = 34.4.
+        val margin = 0.5 + 0.05 + 1e-4 * 120
         val dx = 20 - margin
         val dy = 4 - margin
         assertEquals((dx + dy + sqrt(2 * dx * dy)).toFloat(), smallest.cornerRadius, 1e-3f)

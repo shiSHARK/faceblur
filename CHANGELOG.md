@@ -31,8 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rounded corners for `RECTANGLE` masks: `MaskingConfig.cornerRadius` (Swift: `MaskingConfiguration.cornerRadius`),
   0 to 1 of the mask's shorter half-side, default 0. The 0.1.2 constructor is unchanged; the radius is the last,
   required parameter of a new constructor (Java: `MaskingConfig.Builder.cornerRadius`). FaceBlur reduces the radius of a
-  mask where needed so that the corner never cuts into the detected face box; the mask never covers less than an
-  `ELLIPSE` with the same expansion. `Mask.cornerRadius` holds the radius in pixels, and a new `Mask.exact` overload
+  mask where needed so that the corner never cuts into the detected face box: every pixel that overlaps the box, even
+  by a fraction of a pixel, is exactly as opaque as with square corners. The mask never covers less than an `ELLIPSE`
+  with the same expansion. `Mask.cornerRadius` holds the radius in pixels, and a new `Mask.exact` overload
   takes one as given. Ignored for `ELLIPSE`; with 0 every mask and image is the same as before.
 
 ### Changed

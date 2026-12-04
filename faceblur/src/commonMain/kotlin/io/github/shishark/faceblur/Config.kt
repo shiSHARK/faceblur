@@ -85,9 +85,10 @@ constructor(
     /**
      * Rounds the corners of [MaskShape.RECTANGLE] masks: the corner radius as a fraction of the mask's shorter
      * half-side, 0 to 1 (default 0, square corners; 1 gives a fully rounded short side). The library reduces the
-     * radius of a mask where needed so that the corner never cuts into the detected face box; the mask never covers
-     * less than [MaskShape.ELLIPSE] with the same expansion. Ignored for [MaskShape.ELLIPSE] (kept as given, drawn as
-     * 0). A given -0 is stored as 0. Since 0.1.3.
+     * radius of a mask where needed so that the corner never cuts into the detected face box: every pixel that
+     * overlaps the box, even by a fraction of a pixel, is exactly as opaque as with square corners. The mask never
+     * covers less than [MaskShape.ELLIPSE] with the same expansion. Ignored for [MaskShape.ELLIPSE] (kept as given,
+     * drawn as 0). A given -0 is stored as 0. Since 0.1.3.
      */
     public val cornerRadius: Float = if (cornerRadius == 0f) 0f else cornerRadius
 

@@ -50,7 +50,7 @@ internal data class MaskSettings(
     val ringWidth: Float = 0.15f,
     /**
      * RECTANGLE only: corner radius as a fraction of the shorter half-side (0..1), capped per mask in [MaskPainter.maskFor]
-     * so that the corner never enters the face box. Ignored for ELLIPSE.
+     * so that the corner never reaches a pixel that the face box overlaps. Ignored for ELLIPSE.
      */
     val cornerRadius: Float = 0f,
 ) {
@@ -199,12 +199,17 @@ internal object MaskPainter {
 
     /**
      * The corner radius in pixels of the rounded rectangle [g] for the face box of [face]: [fraction] × the shorter
-     * half-side, capped so that the corner never enters the box. The binding box corner is the one with the smallest
-     * margins dx, dy to the mask's sides (with the fixed shift, a lower one); its corner arc passes outside the box
-     * corner when (r - dx)² + (r - dy)² <= r², i.e. r <= dx + dy + sqrt(2 dx dy). The margins are taken from the float
-     * geometry as drawn, in double precision, less [CAP_MARGIN_PX] plus [CAP_MARGIN_REL] of the larger radius, so
-     * that the float evaluation of the mask pixels keeps every pixel centre of the box inside the opaque mask.
-     * A margin at or below 0 gives square corners (0).
+     * half-side, capped so that the corner never reaches a pixel that overlaps the box. A pixel is fully opaque, for
+     * every feather, when its centre is in the opaque core (gauge at most 1, [MaskGeometry.containsPixel]; the
+     * feather lies outside it), and the pixel [x, x + 1] × [y, y + 1] overlaps the box with positive area only when
+     * its centre lies less than [CAP_PIXEL_REACH] (half a pixel) outside the box on each axis. So the cap keeps the
+     * box grown by half a pixel per side inside the core: the binding corner of that grown box is the one with the
+     * smallest margins dx, dy to the mask's sides (with the fixed shift, a lower one); its corner arc passes outside
+     * that corner when (r - dx)² + (r - dy)² <= r², i.e. r <= dx + dy + sqrt(2 dx dy). The margins are taken from the
+     * float geometry as drawn, in double precision, less [CAP_PIXEL_REACH] and less [CAP_MARGIN_PX] plus
+     * [CAP_MARGIN_REL] of the larger radius, so that the float evaluation of the mask pixels keeps every such pixel
+     * centre inside the core. A margin at or below 0 gives square corners (0): then every pixel is as opaque as with
+     * corner radius 0.
      */
     private fun cappedCorner(face: DetectedFace, g: MaskGeometry, fraction: Float): Float {
         val wanted = fraction * min(g.rx, g.ry)
@@ -214,7 +219,7 @@ internal object MaskPainter {
         val cy = g.cy.toDouble()
         val rx = g.rx.toDouble()
         val ry = g.ry.toDouble()
-        val margin = CAP_MARGIN_PX + CAP_MARGIN_REL * max(rx, ry)
+        val margin = CAP_PIXEL_REACH + CAP_MARGIN_PX + CAP_MARGIN_REL * max(rx, ry)
         val dx = min(b.left.toDouble() - (cx - rx), (cx + rx) - b.right.toDouble()) - margin
         val dy = min(b.top.toDouble() - (cy - ry), (cy + ry) - b.bottom.toDouble()) - margin
         if (!(dx > 0.0 && dy > 0.0)) return 0f
@@ -223,7 +228,13 @@ internal object MaskPainter {
         return if (cap < wanted) cap else wanted
     }
 
-    /** Margin of the corner cap: 0.05 px plus 1e-4 of the larger radius (as the part test's). */
+    /**
+     * How far outside the box the centre of a pixel that overlaps the box can lie, per axis: less than half a pixel
+     * (the pixel [x, x + 1] overlaps [left, right] with positive area only when left - 0.5 < x + 0.5 < right + 0.5).
+     */
+    private const val CAP_PIXEL_REACH = 0.5
+
+    /** Float margin of the corner cap: 0.05 px plus 1e-4 of the larger radius (as the part test's). */
     private const val CAP_MARGIN_PX = 0.05
     private const val CAP_MARGIN_REL = 1e-4
 
