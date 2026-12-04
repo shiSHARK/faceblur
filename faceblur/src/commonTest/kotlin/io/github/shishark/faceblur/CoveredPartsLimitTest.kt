@@ -251,6 +251,66 @@ class CoveredPartsLimitTest {
         }
     }
 
+    /**
+     * The covered part is drawn when either axis of the effective expansion is below the default, and only then: the
+     * mask count of `detect`, `maskInPlace` and `toMaskPlan(masking)` follows the per-axis rule (profile minimum 1.2).
+     */
+    @Test
+    fun theCoveredPartIsDrawnWhenEitherAxisIsBelowTheDefaultAndOnlyThen() {
+        val cases = listOf(
+            Triple(1.6f, 1.8f, 1),
+            Triple(1.6f, 1.79f, 2),
+            Triple(1.59f, 1.8f, 2),
+            Triple(1.2f, 3f, 2),
+            Triple(3f, 1.2f, 2),
+            Triple(1.2f, 1.2f, 2),
+            Triple(3f, 3f, 1),
+            Triple(1.6f, 3f, 1),
+            Triple(3f, 1.8f, 1),
+        )
+        for ((x, y, count) in cases) {
+            val masking = MaskingConfig(expandX = x, expandY = y)
+            masker(masking).use { m ->
+                val d = m.detect(photo())
+                assertEquals(count, d.toMaskPlan().masks.size, "detect $x x $y")
+                assertEquals(count, m.maskInPlace(photo()).masks.size, "maskInPlace $x x $y")
+            }
+            // The same through toMaskPlan(masking) of a detection made at the default.
+            masker(MaskingConfig()).use { m ->
+                assertEquals(count, m.detect(photo()).toMaskPlan(masking).masks.size, "toMaskPlan $x x $y")
+            }
+        }
+    }
+
+    /** With the limit at one mask, a drawn covered part (either axis below the default) is `TOO_MANY_MASKS`. */
+    @Test
+    fun theLimitCountsTheCoveredPartForAnAsymmetricExpansionBelowTheDefault() {
+        for ((x, y) in listOf(1.2f to 3f, 3f to 1.2f, 1.6f to 1.79f, 1.59f to 1.8f)) {
+            masker(MaskingConfig(expandX = x, expandY = y), maxMasks = 1).use { m ->
+                val image = photo()
+                val e = assertFailsWith<FaceMaskException.ModelOutputInvalid>("$x x $y") { m.maskInPlace(image) }
+                assertEquals(listOf("TOO_MANY_MASKS"), e.findings)
+                assertEquals(0, image.writes, "nothing was written")
+            }
+        }
+        for ((x, y) in listOf(1.6f to 1.8f, 3f to 1.8f, 1.6f to 3f, 3f to 3f)) {
+            masker(MaskingConfig(expandX = x, expandY = y), maxMasks = 1).use { m ->
+                assertEquals(1, m.maskInPlace(photo()).masks.size, "$x x $y")
+            }
+        }
+        // toMaskPlan(masking) of a detection kept at the default: the plan with the part would exceed the limit.
+        masker(MaskingConfig(), maxMasks = 1).use { m ->
+            val d = m.detect(photo())
+            for ((x, y) in listOf(1.2f to 3f, 3f to 1.2f, 1.6f to 1.79f)) {
+                val e = assertFailsWith<FaceMaskException.InvalidConfiguration>("$x x $y") {
+                    d.toMaskPlan(MaskingConfig(expandX = x, expandY = y))
+                }
+                assertEquals("masks", e.parameter)
+            }
+            assertEquals(1, d.toMaskPlan(MaskingConfig(expandX = 3f, expandY = 1.8f)).masks.size)
+        }
+    }
+
     private companion object {
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()
