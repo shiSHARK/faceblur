@@ -219,11 +219,8 @@ internal object MaskPainter {
         val dy = min(b.top.toDouble() - (cy - ry), (cy + ry) - b.bottom.toDouble()) - margin
         if (!(dx > 0.0 && dy > 0.0)) return 0f
         val rMax = dx + dy + sqrt(2.0 * dx * dy)
-        // Rounded down to a float at or below rMax.
-        var cap = rMax.toFloat()
-        // cap > 0 here (rMax > 0): the next float below is bits - 1 (common code has no Float.nextDown).
-        if (cap.toDouble() > rMax) cap = Float.fromBits(cap.toBits() - 1)
-        return if (cap < wanted) max(cap, 0f) else wanted
+        val cap = floatAtOrBelow(rMax)
+        return if (cap < wanted) cap else wanted
     }
 
     /** Margin of the corner cap: 0.05 px plus 1e-4 of the larger radius (as the part test's). */
@@ -328,4 +325,17 @@ internal fun roundedRadius(ax: Float, ay: Float, rhoX: Float, rhoY: Float): Floa
     val e = qx * y - qy * x
     val lambda = (g / (b + px * py * sqrt(max(0.0, g - e * e)))).toFloat()
     return if (lambda > m && lambda.isFinite()) lambda else m
+}
+
+/**
+ * The largest float at or below [v], or 0 when that is not a positive finite float (v at or below 0, NaN, infinite,
+ * below the smallest float, or above the largest): a corner radius from here is then 0 (square corners, the full
+ * rectangle), never NaN or infinite. Common code has no Float.nextDown; for a positive finite float the next one below
+ * is its bit pattern minus 1, and the guards keep that step away from +0f (whose bit pattern minus 1 is a NaN).
+ */
+internal fun floatAtOrBelow(v: Double): Float {
+    if (!(v > 0.0) || v.isInfinite()) return 0f
+    var f = v.toFloat()
+    if (f > 0f && f.isFinite() && f.toDouble() > v) f = Float.fromBits(f.toBits() - 1)
+    return if (f > 0f && f.isFinite() && f.toDouble() <= v) f else 0f
 }
