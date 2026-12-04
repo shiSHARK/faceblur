@@ -144,7 +144,7 @@ public class Mask private constructor(
          * A mask with exactly this geometry (no expansion) and a [cornerRadius] in pixels, 0 to min([radiusX],
          * [radiusY]); exact means as given, without the reduction that [fromFace] and [manual] apply. Centre and radii
          * as in the other [exact]. For [MaskShape.ELLIPSE] the corner radius is checked and then ignored (the mask's
-         * [Mask.cornerRadius] is 0). Since 0.1.3.
+         * [Mask.cornerRadius] is 0); a given -0 is stored as 0. Since 0.1.3.
          *
          * @throws FaceMaskException.InvalidConfiguration naming the rejected value.
          */
@@ -165,7 +165,7 @@ public class Mask private constructor(
             if (!(cornerRadius >= 0f && cornerRadius <= min(radiusX, radiusY))) {
                 throw FaceMaskException.InvalidConfiguration("cornerRadius", "0..min(radiusX, radiusY)")
             }
-            val corner = if (shape == MaskShape.RECTANGLE) cornerRadius else 0f
+            val corner = if (shape == MaskShape.RECTANGLE && cornerRadius > 0f) cornerRadius else 0f
             return Mask(shape, centerX, centerY, radiusX, radiusY, MaskOrigin.MANUAL, corner)
         }
 

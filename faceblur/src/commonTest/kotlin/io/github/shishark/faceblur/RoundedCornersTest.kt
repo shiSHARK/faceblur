@@ -90,6 +90,32 @@ class RoundedCornersTest {
     }
 
     @Test
+    fun aCornerRadiusOfMinusZeroIsStoredAsZero() {
+        // -0 is accepted (it is not below 0) and stored as +0, so equals and hashCode agree with the 0 configuration.
+        for (shape in MaskShape.entries) {
+            val zero = MaskingConfig(MaskStyle.SOLID, shape, 2f, 2.2f, 0.2f, 0xFF102030.toInt(), 0f)
+            val minus = MaskingConfig(MaskStyle.SOLID, shape, 2f, 2.2f, 0.2f, 0xFF102030.toInt(), -0f)
+            val built = MaskingConfig.Builder().style(MaskStyle.SOLID).shape(shape).expandX(2f).expandY(2.2f)
+                .feather(0.2f).color(0xFF102030.toInt()).cornerRadius(-0f).build()
+            for (m in listOf(minus, built)) {
+                assertEquals(0f.toBits(), m.cornerRadius.toBits(), "$shape: +0, not -0")
+                assertEquals(zero, m)
+                assertEquals(zero.hashCode(), m.hashCode())
+                assertEquals(MaskingConfig(MaskStyle.SOLID, shape, 2f, 2.2f, 0.2f, 0xFF102030.toInt()), m)
+                assertEquals(zero.toString(), m.toString())
+            }
+            // Mask.exact: the same for a given corner radius in pixels.
+            val exact = Mask.exact(shape, 50f, 60f, 30f, 20f, -0f)
+            assertEquals(0f.toBits(), exact.cornerRadius.toBits(), "$shape: exact +0, not -0")
+            assertEquals(Mask.exact(shape, 50f, 60f, 30f, 20f, 0f), exact)
+            assertEquals(Mask.exact(shape, 50f, 60f, 30f, 20f).hashCode(), exact.hashCode())
+            // The masks of a face are those of the 0 configuration.
+            val face = FaceBox.create(40f, 30f, 160f, 170f, 0.9f)
+            assertEquals(Mask.fromFace(face, zero), Mask.fromFace(face, minus))
+        }
+    }
+
+    @Test
     fun theMaskerCarriesTheCornerRadiusIntoTheDetectionsMasking() {
         val masking = MaskingConfig(shape = rect, expandX = 1.2f, expandY = 1.2f, cornerRadius = 0.5f)
         val profile = DetectorProfile(DetectionFormat.YuNetLayout(), 640, 640, 0.5f, ANY_SHA256, 1.2f, 1.2f)

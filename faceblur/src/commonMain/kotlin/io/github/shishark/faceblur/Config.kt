@@ -87,9 +87,9 @@ constructor(
      * half-side, 0 to 1 (default 0, square corners; 1 gives a fully rounded short side). The library reduces the
      * radius of a mask where needed so that the corner never cuts into the detected face box; the mask never covers
      * less than [MaskShape.ELLIPSE] with the same expansion. Ignored for [MaskShape.ELLIPSE] (kept as given, drawn as
-     * 0). Since 0.1.3.
+     * 0). A given -0 is stored as 0. Since 0.1.3.
      */
-    public val cornerRadius: Float = cornerRadius
+    public val cornerRadius: Float = if (cornerRadius == 0f) 0f else cornerRadius
 
     init {
         requireRange("expandX", expandX, MIN_EXPAND, MAX_EXPAND)
