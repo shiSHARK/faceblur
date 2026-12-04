@@ -206,6 +206,9 @@ internal object FileModeRun {
             decoded.sizes.output.width,
             decoded.sizes.output.height,
             tilePassesSkipped = d.tilePassesSkipped,
+            omittedCoveredParts = d.omittedCoveredParts,
+            minExpandX = d.minExpandX,
+            minExpandY = d.minExpandY,
         ).boundTo(requireNotNull(bound))
     }
 

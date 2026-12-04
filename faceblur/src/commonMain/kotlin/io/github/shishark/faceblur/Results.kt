@@ -112,6 +112,15 @@ public class Detection private constructor(
      * needed no tiles and when it did not trigger.
      */
     public val tilePassesSkipped: Boolean,
+    /**
+     * Covered parts the merge did not keep (internal): faces plus every part would exceed the mask limit, so a
+     * masking below the default on an axis cannot be drawn ([toMaskPlan] then throws).
+     */
+    internal val omittedCoveredParts: Int,
+    /** The model profile's minimum expansion per axis (internal; [toMaskPlan] raises every masking to it). */
+    internal val minExpandX: Float,
+    /** See [minExpandX]. */
+    internal val minExpandY: Float,
 ) {
     /** A detection without a file binding (in-memory mode with [view], and file mode before [boundTo]). */
     internal constructor(
@@ -128,6 +137,9 @@ public class Detection private constructor(
         outputHeight: Int = height,
         view: Int? = null,
         tilePassesSkipped: Boolean = false,
+        omittedCoveredParts: Int = 0,
+        minExpandX: Float,
+        minExpandY: Float,
     ) : this(
         width,
         height,
@@ -143,6 +155,9 @@ public class Detection private constructor(
         null,
         view,
         tilePassesSkipped,
+        omittedCoveredParts,
+        minExpandX,
+        minExpandY,
     )
 
     /**
@@ -165,6 +180,9 @@ public class Detection private constructor(
         fingerprint,
         view,
         tilePassesSkipped,
+        omittedCoveredParts,
+        minExpandX,
+        minExpandY,
     )
 
     /**
@@ -204,21 +222,34 @@ public class Detection private constructor(
 
     /**
      * The plan built with another [masking] on purpose; the same masks as [toMaskPlan], part masks included, and the
-     * same binding. With a [masking] smaller than the default 1.6 × 1.8 on either axis, a merged face can get more
-     * part masks than with the default: earlier states whose masks lie inside the face's mask only at the default
-     * size and above are added then.
+     * same binding. As for every mask of a detected face, the expansion per axis is the larger of [masking]'s and the
+     * model profile's minimum ([DetectorProfile.minMaskExpandX], [DetectorProfile.minMaskExpandY]); style, shape,
+     * feather and colour come from [masking]. Changed in 0.1.3: before, [masking] was used as it was, so a masking
+     * below the profile's minimum now gets the larger mask of that minimum. With an expansion smaller than the default
+     * 1.6 × 1.8 on either axis, a merged face can get more part masks than with the default: earlier states whose
+     * masks lie inside the face's mask only at the default size and above are added then, so such a plan can exceed
+     * the limit of 65,536 masks that the detection's own plan keeps.
+     *
+     * @throws FaceMaskException.InvalidConfiguration (`masks`) when the plan would hold more than 65,536 masks.
      */
     @Throws(FaceMaskException::class)
     public fun toMaskPlan(masking: MaskingConfig): MaskPlan {
+        // The profile's minimum applies to every mask of a detected face (unchanged when the masking is at least it).
+        val effective = masking.atLeast(minExpandX, minExpandY)
         // Below the default expansion the part test's answer does not apply: every part is drawn.
-        val allParts = !PartCover.holdsFor(masking.expandX, masking.expandY)
+        val allParts = !PartCover.holdsFor(effective.expandX, effective.expandY)
+        if (allParts && omittedCoveredParts > 0) {
+            // The merge kept no covered part because faces plus every part exceed the limit: refuse as the plan would.
+            val count = faces.size.toLong() + parts.size + omittedCoveredParts
+            throw FaceMaskException.InvalidConfiguration("masks", MaskLimitText.planCount(count))
+        }
         val masks = ArrayList<Mask>(faces.size + parts.size)
         var p = 0
         for ((i, face) in faces.withIndex()) {
-            masks += if (i in covers) Mask.cover(face, masking) else Mask.fromFace(face, masking)
+            masks += if (i in covers) Mask.cover(face, effective) else Mask.fromFace(face, effective)
             while (p < parts.size && parts[p].face == i) {
                 val part = parts[p++]
-                if (allParts || !part.covered) masks += Mask.fromFace(part.box, masking)
+                if (allParts || !part.covered) masks += Mask.fromFace(part.box, effective)
             }
         }
         return MaskPlan.bound(width, height, masks, fingerprint, view)
@@ -237,7 +268,10 @@ public class Detection private constructor(
         covers == other.covers &&
         outputWidth == other.outputWidth &&
         outputHeight == other.outputHeight &&
-        tilePassesSkipped == other.tilePassesSkipped
+        tilePassesSkipped == other.tilePassesSkipped &&
+        omittedCoveredParts == other.omittedCoveredParts &&
+        minExpandX == other.minExpandX &&
+        minExpandY == other.minExpandY
 
     /** Hash code consistent with [equals]. */
     override fun hashCode(): Int = listOf(

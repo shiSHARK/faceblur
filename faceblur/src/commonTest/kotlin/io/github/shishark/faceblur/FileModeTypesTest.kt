@@ -289,6 +289,8 @@ class FileModeTypesTest {
             outputWidth = outputWidth,
             outputHeight = outputHeight,
             tilePassesSkipped = skipped,
+            minExpandX = 1.6f,
+            minExpandY = 1.8f,
         )
 
     private companion object {

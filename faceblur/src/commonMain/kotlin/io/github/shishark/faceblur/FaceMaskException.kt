@@ -325,7 +325,10 @@ internal object MaskLimitText {
             "${grouped(limit)}: $ADVICE"
 
     /** `InvalidConfiguration("masks")` for an app's plan of [masks] masks (count limit). */
-    fun planCount(masks: Int): String = "$MASK_LIMITS; the plan has ${masks(masks.toLong())}"
+    fun planCount(masks: Int): String = planCount(masks.toLong())
+
+    /** As [planCount] for a count beyond `Int` arithmetic (faces plus every part of a detection). */
+    fun planCount(masks: Long): String = "$MASK_LIMITS; the plan has ${masks(masks)}"
 
     /** `InvalidConfiguration("masks")` for an app's plan whose summed working [area] is above [limit]. */
     fun planArea(masks: Int, area: Long, limit: Long): String =

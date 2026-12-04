@@ -19,7 +19,7 @@ Related guides: [Providing your model](providing-your-model.md), [Score threshol
   `MaskShape.ELLIPSE` leaves the corners of the detected face box uncovered; a `MaskShape.RECTANGLE` covers the whole
   box. Lower the expansion only after checking your photos with faceblur-eval;
   `DetectorProfile.minMaskExpandX`/`minMaskExpandY` must be lowered as well, because detected faces get the larger of
-  the two.
+  the two (also in `Detection.toMaskPlan(masking)` with another masking).
 - File mode writes a new JPEG that is built from the masked pixels. It carries none of the source file's metadata, unless
   you opt in to keep some (`FileOptions.metadata`, `MetadataPolicy.KeepAllowlist`; each group keeps personal data in the
   output and works against data minimisation, so use it only when the user asked for it). In-memory mode changes pixels only; the encoder you use decides what a file contains.

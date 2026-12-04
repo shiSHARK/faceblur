@@ -138,7 +138,7 @@ There are two limits, and both fail closed:
 
 | Limit | Value | Checked |
 |---|---|---|
-| Masks per image, `MAX_MASKS_PER_IMAGE` | **65,536, final** | Detection: after the merge, on its arrays, before any result object is created (faces plus part masks after decision 1). A caller's plan: in `MaskPlan`'s constructor. |
+| Masks per image, `MAX_MASKS_PER_IMAGE` | **65,536, final** | Detection: after the merge, on its arrays, before any result object is created (faces plus the part masks the instance draws, after decision 1: below the default expansion on an axis every part, otherwise the parts not covered at the default; covered parts are kept for a smaller `toMaskPlan(masking)` only while faces plus every part stay within the limit, and such a plan of a detection without them is refused with `InvalidConfiguration("masks")`). A caller's plan: in `MaskPlan`'s constructor. |
 | Mask work per image, `MAX_MASK_AREA_FACTOR` | **32, final** (lowered from 64 by the project owner after the phone measurements of the stage): the sum over all masks of the area of each mask's working (read) rectangle, clipped to the image, must not exceed 32 × max(image pixels, 1,048,576), computed in 64-bit arithmetic | Step 1 of the mask stage (decision 3), with the settings of the call (the working rectangle depends on style, feather and expansion), before the stage reads any pixel. |
 
 - Every working rectangle is clipped to the image, so a plan with at most 32 masks never exceeds the work limit. The

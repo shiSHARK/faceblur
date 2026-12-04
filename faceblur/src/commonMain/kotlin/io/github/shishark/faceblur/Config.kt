@@ -69,6 +69,16 @@ constructor(
         color = color,
     )
 
+    /**
+     * This masking with the expansion raised per axis to at least [minX] / [minY] (a model profile's minimum): this
+     * instance itself when it is already at least that on both axes.
+     */
+    internal fun atLeast(minX: Float, minY: Float): MaskingConfig = if (expandX >= minX && expandY >= minY) {
+        this
+    } else {
+        MaskingConfig(style, shape, maxOf(expandX, minX), maxOf(expandY, minY), feather, color)
+    }
+
     /** True when [other] is a [MaskingConfig] with the same values. */
     override fun equals(other: Any?): Boolean = other is MaskingConfig &&
         style == other.style &&

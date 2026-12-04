@@ -52,6 +52,8 @@ class CoverTest {
             FacePart(it.face, FaceBox.create(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, 1f), it.covered)
         },
         m.covers,
+        minExpandX = 1.2f,
+        minExpandY = 1.2f,
     )
 
     @Test
@@ -125,8 +127,9 @@ class CoverTest {
         repeat(1_500) { k ->
             val masking = MaskingConfig(
                 shape = if (k % 2 == 0) MaskShape.ELLIPSE else MaskShape.RECTANGLE,
-                expandX = 1.6f + random.nextFloat() * 1.4f,
-                expandY = 1.8f + random.nextFloat() * 1.2f,
+                // The whole public range, 1.2 to 3.0 (ADR 0013: the cover argument holds down to 1.2).
+                expandX = 1.2f + random.nextFloat() * 1.8f,
+                expandY = 1.2f + random.nextFloat() * 1.8f,
             )
             val tiny = k % 3 == 0
             val w = if (tiny) 0.02f + random.nextFloat() * 6f else 6f + random.nextFloat() * 60f
@@ -198,9 +201,8 @@ class CoverTest {
         val random = Random(29)
         repeat(4_000) {
             val masking = MaskingConfig(
-                expandX = 1.6f + random.nextInt(7) * 0.2f,
-                expandY =
-                1.8f + random.nextInt(6) * 0.2f,
+                expandX = 1.2f + random.nextInt(9) * 0.2f,
+                expandY = 1.2f + random.nextInt(9) * 0.2f,
             )
             fun q() = random.nextInt(0, 4) * 0.25f
             // The higher threshold's box, near the far corner, edges on quarter pixels.

@@ -122,6 +122,11 @@ internal data class DetectionSettings(
     val maxMergeWork: Long = Limits.MAX_MERGE_PAIR_CHECKS_PER_PHOTO,
     /** Mask count bound ([MaskStageLimits.MAX_MASKS_PER_IMAGE]); lowered only by tests. */
     val maxMasks: Int = MaskStageLimits.MAX_MASKS_PER_IMAGE,
+    /**
+     * True when the masks are drawn below the default expansion on an axis ([PartCover.holdsFor] false), where every
+     * part mask is drawn: covered parts then count against [maxMasks] ([Nms.merge]).
+     */
+    val drawAllParts: Boolean = false,
     /** In-pass NMS work bound per photo ([Limits.MAX_NMS_PAIR_CHECKS_PER_PHOTO]); lowered only by tests. */
     val maxNmsWork: Long = Limits.MAX_NMS_PAIR_CHECKS_PER_PHOTO,
 ) {
@@ -242,4 +247,6 @@ internal data class DetectionOutcome(
      * ([io.github.shishark.faceblur.LargeFaceTileSkip]); [passes] is 1 then.
      */
     val tilePassesSkipped: Boolean = false,
+    /** Covered parts the merge did not keep ([MergeResult.omittedCoveredParts]). */
+    val omittedCoveredParts: Int = 0,
 )

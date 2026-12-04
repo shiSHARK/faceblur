@@ -95,6 +95,8 @@ class UnionMergeTest {
             out.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox(), it.covered) },
             out.covers,
             tilePassesSkipped = out.tilePassesSkipped,
+            minExpandX = 1.2f,
+            minExpandY = 1.2f,
         )
     }
 
@@ -457,6 +459,8 @@ class UnionMergeTest {
                 )
             },
             m.covers,
+            minExpandX = 1.2f,
+            minExpandY = 1.2f,
         )
         return d.toMaskPlan().masks
     }

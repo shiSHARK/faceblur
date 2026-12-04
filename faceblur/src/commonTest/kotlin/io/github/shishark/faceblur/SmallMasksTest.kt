@@ -101,6 +101,57 @@ class SmallMasksTest {
         assertEquals(2f to 1.2f, effective(1.2f to 1.2f, MaskingConfig(expandX = 2f, expandY = 1.2f)))
     }
 
+    @Test
+    fun toMaskPlanWithAnotherMaskingAppliesTheProfileMinimum() {
+        val yunet = DetectionFormat.YuNetLayout()
+        val rect = MaskShape.RECTANGLE
+        fun detection(profile: Pair<Float, Float>, block: (Detection) -> Unit) {
+            val p = DetectorProfile(yunet, 640, 640, 0.5f, ANY_SHA256, profile.first, profile.second)
+            val config = FaceMaskerConfig(MaskingConfig(expandX = 2.5f, expandY = 2.5f))
+            FaceMasker.forTest(testYuNetModel(p), config, RunnerRuntime(OneFaceRunner())).use { m ->
+                block(m.detect(IntArrayPixels(640, 480, gradientPixels(640, 480))))
+            }
+        }
+        fun plan(d: Detection, masking: MaskingConfig): Mask = d.toMaskPlan(masking).masks.single()
+        // A profile minimum of 1.4 × 2.0 above the masking: the mask uses the minimum; the shape, style, feather and
+        // colour still come from the masking passed.
+        detection(1.4f to 2f) { d ->
+            val face = d.faces.single()
+            val below = MaskingConfig(MaskStyle.SOLID, rect, 1.2f, 1.2f, 0f, 0xFF102030.toInt())
+            val raised = MaskingConfig(MaskStyle.SOLID, rect, 1.4f, 2f, 0f, 0xFF102030.toInt())
+            assertEquals(Mask.fromFace(face, raised), plan(d, below))
+            assertEquals(1.4f * face.width / 2f, plan(d, below).radiusX, 1e-3f)
+            assertEquals(2f * face.height / 2f, plan(d, below).radiusY, 1e-3f)
+            assertEquals(rect, plan(d, below).shape)
+            // Per axis: only the axis below the minimum is raised.
+            assertEquals(
+                Mask.fromFace(face, MaskingConfig(expandX = 1.4f, expandY = 2.4f)),
+                plan(d, MaskingConfig(expandX = 1.3f, expandY = 2.4f)),
+            )
+            assertEquals(
+                Mask.fromFace(face, MaskingConfig(expandX = 2.2f, expandY = 2f)),
+                plan(d, MaskingConfig(expandX = 2.2f, expandY = 1.5f)),
+            )
+            // At or above the minimum: unchanged, bit for bit.
+            for (m in listOf(MaskingConfig(expandX = 1.4f, expandY = 2f), MaskingConfig(expandX = 3f, expandY = 3f))) {
+                assertEquals(Mask.fromFace(face, m), plan(d, m))
+            }
+            // The detection's own masking is unchanged.
+            assertEquals(2.5f, d.masking.expandX)
+        }
+        // The default profile: a smaller masking alone gets the default 1.6 × 1.8.
+        detection(1.6f to 1.8f) { d ->
+            val face = d.faces.single()
+            assertEquals(Mask.fromFace(face, MaskingConfig()), plan(d, MaskingConfig(expandX = 1.2f, expandY = 1.2f)))
+        }
+        // A profile minimum at the bottom of the range: the masking is used as it is.
+        detection(1.2f to 1.2f) { d ->
+            val face = d.faces.single()
+            val small = MaskingConfig(expandX = 1.2f, expandY = 1.2f)
+            assertEquals(Mask.fromFace(face, small), plan(d, small))
+        }
+    }
+
     /** Pixels whose centre lies inside [box] (the pixels of the detected box). */
     private inline fun forEachBoxPixel(box: RectF, f: (Int, Int) -> Unit) {
         for (y in floor(box.top).toInt()..ceil(box.bottom).toInt()) {

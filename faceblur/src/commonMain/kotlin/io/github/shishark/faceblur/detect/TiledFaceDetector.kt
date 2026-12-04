@@ -106,6 +106,7 @@ internal class TiledFaceDetector(
                     CONTAINMENT_THRESHOLD,
                     config.maxMergeWork,
                     config.maxMasks,
+                    config.drawAllParts,
                     checkCancelled,
                 )
             }
@@ -133,6 +134,7 @@ internal class TiledFaceDetector(
             merged.work,
             engine.nmsWork,
             skipped,
+            merged.omittedCoveredParts,
         )
     }
 

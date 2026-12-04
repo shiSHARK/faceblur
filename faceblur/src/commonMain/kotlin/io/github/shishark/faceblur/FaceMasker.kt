@@ -6,6 +6,7 @@ package io.github.shishark.faceblur
 import io.github.shishark.faceblur.detect.DetectionSettings
 import io.github.shishark.faceblur.detect.ModelDetector
 import io.github.shishark.faceblur.detect.OutputCheckFailed
+import io.github.shishark.faceblur.detect.PartCover
 import io.github.shishark.faceblur.detect.TiledFaceDetector
 import io.github.shishark.faceblur.filemode.BoundedRead
 import io.github.shishark.faceblur.filemode.CallContext
@@ -132,15 +133,19 @@ public class FaceMasker private constructor(
     }
 
     /** The masking of detected faces: the instance's [MaskingConfig] with at least the profile's expansion. */
-    private val effectiveMasking = MaskingConfig(
-        style = config.masking.style,
-        shape = config.masking.shape,
-        expandX = maxOf(config.masking.expandX, profile.minMaskExpandX),
-        expandY = maxOf(config.masking.expandY, profile.minMaskExpandY),
-        feather = config.masking.feather,
-        color = config.masking.color,
-    )
+    private val effectiveMasking = config.masking.atLeast(profile.minMaskExpandX, profile.minMaskExpandY)
     private val maskSettings = effectiveMasking.toSettings()
+
+    /**
+     * The detection limits of this instance: below the default expansion on an axis every part mask is drawn, so the
+     * merge counts covered parts against the mask limit (`TOO_MANY_MASKS`, ADR 0013).
+     */
+    private val detectionLimits =
+        if (PartCover.holdsFor(effectiveMasking.expandX, effectiveMasking.expandY)) {
+            limits
+        } else {
+            limits.copy(drawAllParts = true)
+        }
     private val busy = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     private val runnerReleased = AtomicBoolean(false)
@@ -643,7 +648,7 @@ public class FaceMasker private constructor(
         val tiler =
             TiledFaceDetector(
                 detector,
-                limits,
+                detectionLimits,
                 checkCancelled = { checkCancelled(cancellation) },
                 secondEngine = { secondDetectorForCall() },
                 largeFaceTileSkip = config.largeFaceTileSkip,
@@ -673,6 +678,9 @@ public class FaceMasker private constructor(
             outcome.covers,
             view = PlanView.viewOf(image),
             tilePassesSkipped = outcome.tilePassesSkipped,
+            omittedCoveredParts = outcome.omittedCoveredParts,
+            minExpandX = profile.minMaskExpandX,
+            minExpandY = profile.minMaskExpandY,
         )
     }
 

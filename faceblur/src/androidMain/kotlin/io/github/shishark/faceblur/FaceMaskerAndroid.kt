@@ -66,6 +66,9 @@ public fun FaceMasker.detect(bitmap: Bitmap, cancellation: CancellationToken? = 
         found.parts,
         found.covers,
         tilePassesSkipped = found.tilePassesSkipped,
+        omittedCoveredParts = found.omittedCoveredParts,
+        minExpandX = found.minExpandX,
+        minExpandY = found.minExpandY,
     )
 }
 

@@ -328,7 +328,7 @@ public class ProfileCheckResult /* detections: List<FaceBox>, bestIoU: List<Floa
 - **Mask geometry.** Shift up 0.08 × box height. For **detected faces**, the expansion per axis is the larger of the
   profile's minimum and `MaskingConfig.expandX`/`expandY`; both are at most 3.0 and by default ×1.6 / ×1.8, which was also the floor until 0.1.3 (×1.35 / ×1.55 in the design stage, raised before 0.1.0). Since 0.1.3 both accept down to ×1.2 for both shapes (ADR 0002 decision 10).
   `Detection.masking` carries this effective `MaskingConfig`, so `toMaskPlan()` and the edit flow reproduce the
-  instance's own masks. **Manual masks** (`Mask.manual`, `Mask.exact`, a caller's `MaskPlan`) keep the geometry the
+  instance's own masks; `toMaskPlan(masking)` applies the same rule to the masking it is given (since 0.1.3). **Manual masks** (`Mask.manual`, `Mask.exact`, a caller's `MaskPlan`) keep the geometry the
   app passes, under the existing rules of ADR 0002; an app that wants the same expansion for a hand-drawn box passes
   `detection.masking`.
 - **Unchanged rules.** Opacity invariant, styles, shapes, colour rule, output and metadata rules (ADR 0002,

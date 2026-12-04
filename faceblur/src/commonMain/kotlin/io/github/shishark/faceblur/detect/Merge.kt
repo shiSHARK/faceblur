@@ -106,6 +106,12 @@ internal class MergeResult(
     val pairChecks: Long,
     /** All counted work: [pairChecks] plus the index's cell lookups and skipped entries (the bound applies to it). */
     val work: Long,
+    /**
+     * Covered parts the merge did not keep (0 when every part is in [allParts]): the faces plus every part would
+     * exceed the mask limit, so only the masks drawn at the default expansion and above were kept. A masking below
+     * the default on such a result is more than the limit ([io.github.shishark.faceblur.Detection.toMaskPlan]).
+     */
+    val omittedCoveredParts: Int = 0,
 ) {
     /** The parts drawn at every expansion (not [MergedPart.covered]), grouped by face in creation order. */
     val parts: List<MergedPart> = allParts.filter { !it.covered }
@@ -128,7 +134,12 @@ internal object Nms {
      * Growth cap (ADR 0013 decision 1): the merge counts how often each kept box grew. A face that grew more than
      * [MaskStageLimits.MAX_PART_MASK_GROWTH] times keeps no part masks and is listed in [MergeResult.covers]: it is
      * drawn as one rectangle cover. Each evaluation of the part test counts one unit of work. More than [maxMasks]
-     * masks (faces plus kept part masks) is `TOO_MANY_MASKS`, checked on the arrays before any result object exists.
+     * masks is `TOO_MANY_MASKS`, checked on the arrays before any result object exists. The masks counted are the
+     * faces and the parts drawn: with [drawAllParts] (a masking below the default on an axis, where every part is
+     * drawn) every part, otherwise the parts that are not covered ([PartCover]). Without [drawAllParts] the covered
+     * parts are kept as well (for a smaller masking later), but only while the faces and all parts stay within
+     * [maxMasks]; beyond that none is kept ([MergeResult.omittedCoveredParts]), so at most [maxMasks] masks exist as
+     * objects in every case.
      *
      * Kept boxes are found through a loose multi-level grid (each box listed once, in the level whose cell side is at
      * least the box side), so the cost grows sub-quadratically for face-like candidate sets and the memory is a few
@@ -144,6 +155,7 @@ internal object Nms {
         containmentThreshold: Float,
         maxWork: Long = Limits.MAX_MERGE_PAIR_CHECKS_PER_PHOTO,
         maxMasks: Int = MaskStageLimits.MAX_MASKS_PER_IMAGE,
+        drawAllParts: Boolean = false,
         checkCancelled: () -> Unit = {},
     ): MergeResult {
         val n = candidates.size
@@ -187,7 +199,7 @@ internal object Nms {
             // A whole box makes the kept box whole; two cut boxes stay cut.
             cut[dup] = cut[c]
         }
-        return collect(Boxes(l, t, r, b, s), state, growth, index, maxMasks)
+        return collect(Boxes(l, t, r, b, s), state, growth, index, maxMasks, drawAllParts)
     }
 
     /** Convenience form for lists (tests and small inputs); same result as [merge]. */
@@ -197,11 +209,12 @@ internal object Nms {
         containmentThreshold: Float,
         maxWork: Long = Limits.MAX_MERGE_PAIR_CHECKS_PER_PHOTO,
         maxMasks: Int = MaskStageLimits.MAX_MASKS_PER_IMAGE,
+        drawAllParts: Boolean = false,
         checkCancelled: () -> Unit = {},
     ): MergeResult {
         val store = MergeCandidates(Int.MAX_VALUE)
         for (c in candidates) store.add(c.face.rect, c.face.score, c.cut)
-        return merge(store, iouThreshold, containmentThreshold, maxWork, maxMasks, checkCancelled)
+        return merge(store, iouThreshold, containmentThreshold, maxWork, maxMasks, drawAllParts, checkCancelled)
     }
 
     /** The candidates' edges and scores in merge order. */
@@ -215,6 +228,7 @@ internal object Nms {
         growth: ByteArray,
         index: LooseGrid,
         maxMasks: Int,
+        drawAllParts: Boolean,
     ): MergeResult {
         val n = state.size
         // Faces in keep order, counted on the arrays first: no result object exists before the mask limit is checked.
@@ -223,24 +237,36 @@ internal object Nms {
         for (i in 0 until n) if (state[i] == KEPT) faceOf[i] = faceCount++
         // Parts grouped by face (counting sort by face index), in creation order within a face. A face drawn as a
         // cover needs no part test; a part whose mask lies inside its face's final mask at the default expansion is
-        // needed only below the default (kept as covered; not counted here, the plan's own limit applies then).
-        val counts = IntArray(faceCount + 1)
+        // drawn only below the default ([drawAllParts]): it counts against the limit then, and is otherwise kept only
+        // while faces and all parts stay within the limit, so the retained objects stay bounded as well.
         val keep = BooleanArray(n)
         val covered = BooleanArray(n)
         var masks = faceCount.toLong()
+        var coveredParts = 0L
         for (i in 0 until n) {
             if (state[i] != PART) continue
             val owner = index.owner(i)
             if (growth[owner] > MaskStageLimits.MAX_PART_MASK_GROWTH) continue
             keep[i] = true
-            counts[faceOf[owner] + 1]++
             if (PartCover.covers(boxes.rect(owner), boxes.rect(i), index::countWork)) {
                 covered[i] = true
+                coveredParts++
             } else {
                 masks++
             }
         }
-        if (masks > maxMasks) throw OutputCheckFailed(listOf(ModelDetector.TOO_MANY_MASKS), masks, maxMasks)
+        val drawn = if (drawAllParts) masks + coveredParts else masks
+        if (drawn > maxMasks) throw OutputCheckFailed(listOf(ModelDetector.TOO_MANY_MASKS), drawn, maxMasks)
+        val keepCovered = masks + coveredParts <= maxMasks
+        val counts = IntArray(faceCount + 1)
+        for (i in 0 until n) {
+            if (!keep[i]) continue
+            if (covered[i] && !keepCovered) {
+                keep[i] = false
+                continue
+            }
+            counts[faceOf[index.owner(i)] + 1]++
+        }
         val faces = ArrayList<DetectedFace>(faceCount)
         val covers = HashSet<Int>()
         for (i in 0 until n) {
@@ -255,7 +281,8 @@ internal object Nms {
             val f = faceOf[index.owner(i)]
             parts[counts[f]++] = MergedPart(f, boxes.rect(i), covered[i])
         }
-        return MergeResult(faces, parts.map { it!! }, covers, index.pairChecks, index.work)
+        val omitted = if (keepCovered) 0 else coveredParts.toInt()
+        return MergeResult(faces, parts.map { it!! }, covers, index.pairChecks, index.work, omitted)
     }
 
     /** Candidate indexes by descending score, ties in input order (the order of a stable sort by score). */

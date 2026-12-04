@@ -20,7 +20,7 @@ Related guides: [Providing your model](providing-your-model.md), [Score threshol
   Below the default 1.6 × 1.8 a mask can leave forehead, chin, ears or hair visible. At 1.2 × 1.2 an `.ellipse` leaves
   the corners of the detected face box uncovered; a `.rectangle` covers the whole box. Lower the expansion only after
   checking your photos with faceblur-eval; `DetectorProfile.minMaskExpandX`/`minMaskExpandY` must be lowered as well,
-  because detected faces get the larger of the two.
+  because detected faces get the larger of the two (also in `toMaskPlan(masking:)` with another masking).
 - File mode writes a new JPEG built from the masked pixels, without the source's metadata, unless you opt in to keep
   some (`FileOptions.metadata`, `MetadataPolicy.keepAllowlist`; each group keeps personal data in the output and works
   against data minimisation). In-memory mode changes pixels only; the encoder you use decides what a file contains.
