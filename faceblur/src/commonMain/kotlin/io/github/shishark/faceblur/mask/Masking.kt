@@ -11,7 +11,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.nextDown
 import kotlin.math.sqrt
 
 internal enum class CenterColorSource {
@@ -222,7 +221,8 @@ internal object MaskPainter {
         val rMax = dx + dy + sqrt(2.0 * dx * dy)
         // Rounded down to a float at or below rMax.
         var cap = rMax.toFloat()
-        if (cap.toDouble() > rMax) cap = cap.nextDown()
+        // cap > 0 here (rMax > 0): the next float below is bits - 1 (common code has no Float.nextDown).
+        if (cap.toDouble() > rMax) cap = Float.fromBits(cap.toBits() - 1)
         return if (cap < wanted) max(cap, 0f) else wanted
     }
 

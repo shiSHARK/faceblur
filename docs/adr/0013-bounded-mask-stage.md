@@ -93,8 +93,7 @@ Why the cover holds every drawn mask of the face:
 - **Raised radius.** The radius becomes 1 px around the state's own centre. That centre lies inside the final box
   horizontally, and between T and B vertically (the shifted centre of a sub-box of height h lies at least
   (½ − s)·h below its top). So the drawn span lies within 1 px of the box: inside the second term.
-- An ellipse lies inside its own bounding rectangle, and so does a rectangle with rounded corners (0.1.3), so every
-  shape is covered.
+- An ellipse lies inside its own bounding rectangle, so both shapes are covered.
 - **Evidence (MEASURED on synthetic geometry, float32 replica of the drawing path including the raise):** 0 pixels
   outside the cover in about 140,000 random box/sub-box cases (boxes from 0.02 px, coordinates up to 65,000 px, shared
   or inward edges, both shapes, independent x and y expansions) and about 6,100 growth-chain cases (33-60 steps,
