@@ -47,6 +47,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+/** The rows of the model output of each pass (by pass number). */
+private typealias Outputs = (Int) -> List<FloatArray>
+
 /**
  * Score thresholds by face size ([DetectorProfile.sizeRules]) in the detector pass and through the tiler, merge and
  * mask plan: the band edges, the shorter side, NORMALIZED boxes, the YuNet layout, the in-pass NMS order, the
@@ -411,6 +414,75 @@ class SizeRulesDetectionTest {
             }
         }
     }
+
+    // ---- G1 and G2 for other output conventions and other base thresholds (QA) -----------------------------------
+
+    /** The same model output with the boxes written as fractions of the input tensor (NORMALIZED). */
+    private fun normalized(outputs: Outputs): Outputs = { pass ->
+        outputs(pass).map { row(it[0] / inW, it[1] / inH, it[2] / inW, it[3] / inH, it[4]) }
+    }
+
+    private fun checkG1(format: DetectionFormat, base: Float, seed: Int, wrap: (Outputs) -> Outputs) {
+        val random = Random(seed)
+        var moreMasks = 0
+        repeat(40) { case ->
+            val outputs = wrap(randomOutputs(seed + case))
+            val rules = randomRules(random, base)
+            for (masking in maskings) {
+                val without = maskPlan(profile(emptyList(), format, inW, inH, base), outputs, masking)
+                val with = maskPlan(profile(rules, format, inW, inH, base), outputs, masking)
+                val what = "base $base, case $case, $rules, ${masking.shape}"
+                assertEquals(emptyList(), uncovered(without, with, library = true), "$what (library)")
+                assertEquals(emptyList(), uncovered(without, with, library = false), "$what (oracle)")
+                if (with.size > without.size) moreMasks++
+            }
+        }
+        assertTrue(moreMasks > 0, "the rules add masks in some cases (base $base)")
+    }
+
+    private fun checkG2(format: DetectionFormat, base: Float, seed: Int, wrap: (Outputs) -> Outputs) {
+        val random = Random(seed)
+        repeat(40) { case ->
+            val outputs = wrap(randomOutputs(seed + case))
+            val rules = randomRules(random, base)
+            val first = rules.first()
+            val lowered =
+                listOf(ScoreSizeRule(first.maxFaceSide, first.scoreThreshold * (0.1f + 0.9f * random.nextFloat()))) +
+                    rules.drop(1)
+            for (masking in maskings) {
+                val high = maskPlan(profile(rules, format, inW, inH, base), outputs, masking)
+                val low = maskPlan(profile(lowered, format, inW, inH, base), outputs, masking)
+                val what = "base $base, case $case, $rules -> $lowered, ${masking.shape}"
+                assertEquals(emptyList(), uncovered(high, low, library = true), "$what (library)")
+                assertEquals(emptyList(), uncovered(high, low, library = false), "$what (oracle)")
+            }
+        }
+    }
+
+    @Test
+    fun g1AndG2HoldForNormalizedBoxes() {
+        checkG1(generic(CoordinateSpace.NORMALIZED), 0.5f, 777, ::normalizedOutputs)
+        checkG2(generic(CoordinateSpace.NORMALIZED), 0.5f, 888, ::normalizedOutputs)
+    }
+
+    @Test
+    fun g1AndG2HoldForALowAndAHighBaseThreshold() {
+        for (base in listOf(0.15f, 0.85f)) {
+            checkG1(generic(), base, 1_207, ::identityOutputs)
+            checkG2(generic(), base, 2_002, ::identityOutputs)
+        }
+    }
+
+    @Test
+    fun g1AndG2HoldWhenTheModelRemovesDuplicatesInItsGraph() {
+        // No in-pass NMS: every overlapping box of the model reaches the cross-pass merge.
+        checkG1(generic(nms = true), 0.5f, 3_313, ::identityOutputs)
+        checkG2(generic(nms = true), 0.5f, 4_004, ::identityOutputs)
+    }
+
+    private fun identityOutputs(o: Outputs) = o
+
+    private fun normalizedOutputs(o: Outputs) = normalized(o)
 
     // ---- Item 3 hand-over and the mask limit -------------------------------------------------------------------
 
