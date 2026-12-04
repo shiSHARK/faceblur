@@ -176,7 +176,23 @@ public class Detection private constructor(
      * JVM and Android ([HiddenFromJava]), so Java code cannot bind a detection to anything.
      */
     @HiddenFromJava
-    internal fun boundTo(fingerprint: ImageFingerprint): Detection = Detection(
+    internal fun boundTo(fingerprint: ImageFingerprint): Detection = copy(fingerprint = fingerprint)
+
+    /**
+     * This detection with [hasGainMap] true (the Android `detect(bitmap)` of a bitmap with an HDR gain map); every
+     * other value, the view binding included, is kept. Synthetic on the JVM and Android ([HiddenFromJava]).
+     */
+    @HiddenFromJava
+    internal fun withGainMap(): Detection = copy(hasGainMap = true)
+
+    /**
+     * The one place that copies a detection: every value is carried over unless given, so a value added later cannot
+     * be dropped by one of the copies ([boundTo], [withGainMap]).
+     */
+    private fun copy(
+        hasGainMap: Boolean = this.hasGainMap,
+        fingerprint: ImageFingerprint? = this.fingerprint,
+    ): Detection = Detection(
         width,
         height,
         faces,

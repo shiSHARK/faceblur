@@ -54,22 +54,7 @@ public fun FaceMasker.detect(bitmap: Bitmap, cancellation: CancellationToken? = 
     BitmapRules.check(bitmap, write = false)
     val gainMap = GainMaps.present(bitmap)
     val found = detect(BitmapReadPixels(bitmap), cancellation)
-    if (!gainMap) return found
-    return Detection(
-        found.width,
-        found.height,
-        found.faces,
-        found.timings,
-        true,
-        found.masking,
-        found.warnings,
-        found.parts,
-        found.covers,
-        tilePassesSkipped = found.tilePassesSkipped,
-        omittedCoveredParts = found.omittedCoveredParts,
-        minExpandX = found.minExpandX,
-        minExpandY = found.minExpandY,
-    )
+    return if (gainMap) found.withGainMap() else found
 }
 
 /**
