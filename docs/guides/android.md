@@ -83,6 +83,13 @@ keeps its own runtime memory: on Android a masker holds noticeably more native m
 photo, until it is closed. Close a masker when the screen or task that uses it ends; set `onnxThreads = 1` to keep a
 single session.
 
+Two optional detection settings are described in [Score threshold](score-threshold.md), both off by default. Size rules
+(`DetectorProfile.sizeRules`) let smaller faces use a lower score threshold than larger ones; they never raise a
+threshold, and they find more small faces at the price of more false masks. The tile skip
+(`FaceMaskerConfig.largeFaceTileSkip`) weakens protection: when it triggers on a large face, the tile passes do not
+run, so smaller faces that only they would find stay unmasked. Every result then says so (`tilePassesSkipped` and the
+warning `TILES_SKIPPED_LARGE_FACE`); show it to the user.
+
 ## File mode
 
 File mode reads an image file (JPEG, HEIC or PNG), decodes it with the platform decoder, covers the faces and writes a

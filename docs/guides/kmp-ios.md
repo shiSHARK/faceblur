@@ -206,6 +206,14 @@ fun maskPhotoFile(masker: FaceMasker, sourcePath: String, outputPath: String): L
 fun maskPixels(masker: FaceMasker, image: MutablePixelImage): List<Mask> = masker.maskInPlace(image).masks
 ```
 
+Two optional settings from 0.1.3 are off by default and described in [Score threshold](score-threshold.md):
+`DetectorProfile.sizeRules` (lower score thresholds for smaller faces; they never raise a threshold) and
+`FaceMaskerConfig.largeFaceTileSkip`, which **weakens protection**: when it triggers on a large face, the tile passes
+do not run and smaller faces that only they would find stay unmasked. Every result then reports `tilePassesSkipped` and
+the warning `TILES_SKIPPED_LARGE_FACE`; show it to the user. Masks can also be made smaller than the default down to
+1.2 × 1.2 and `RECTANGLE` masks can have rounded corners (`MaskingConfig.cornerRadius`); read the notes on both in the
+[Android guide](android.md#what-faceblur-does-and-does-not-do-on-android) before you change them.
+
 What is platform setup and what is common code:
 
 | Part | Where |

@@ -190,14 +190,16 @@ count and the summed working-area limits apply, and they fail as `InvalidConfigu
 ## Opt-in: skip the tile passes on a large face (weakens protection)
 
 Off by default. `FaceMaskerConfig(largeFaceTileSkip = LargeFaceTileSkip(minScore = ...))` (Swift:
-`FaceMaskerConfiguration(largeFaceTileSkip: try LargeFaceTileSkip(minScore: ...))`) makes a close portrait faster:
+`FaceMaskerConfiguration(largeFaceTileSkip: try LargeFaceTileSkip(minScore: ...))`; Java:
+`new FaceMaskerConfig.Builder().largeFaceTileSkip(new LargeFaceTileSkip(0.8f)).build()`, where 0.8 is an example)
+makes a close portrait faster:
 when the whole-photo pass finds a face whose own score is at least `minScore` and whose box, clipped to the image,
 covers at least `minFaceArea` of the image area (0.25 to 1.0, default 0.30), no tile pass runs.
 
 What is lost: when it triggers, only the whole-photo pass runs, so smaller faces (for example people in the
 background) that only the tile passes would find stay unmasked. At a 3,500 px working size and a 640 px model input,
-the whole-photo pass needs faces of about 57 px or more (an estimate from the tile geometry: about 10.5 px in the model
-input × 3,500 / 640). A false large face with a high score also turns the tile passes off. Every result says when it
+the whole-photo pass finds faces of about 55 to 88 px or more, if the detector needs faces of 10 to 16 px at its input
+(an estimate: 10 to 16 px × 3,500 / 640); a model that needs larger faces needs more. A false large face with a high score also turns the tile passes off. Every result says when it
 happened (`tilePassesSkipped` on `Detection`, `MaskResult` and `FileResult`, and the warning
 `TILES_SKIPPED_LARGE_FACE`): show it to the user, so that they check the photo for other people.
 

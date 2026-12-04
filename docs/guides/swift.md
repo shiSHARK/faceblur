@@ -140,6 +140,12 @@ not promise, before you use it. `ModelSource.data(Data)` takes model bytes you a
 your responsibility. Load the model once and share the `DetectorModel` between maskers; create one `FaceMasker` per
 parallel worker and call `close()` when you are done with it.
 
+`FaceMaskerConfiguration(largeFaceTileSkip:)` (from 0.1.3, default `nil` = off) is an opt-in that **weakens
+protection**: when the whole-photo pass finds one large face, the tile passes do not run, so smaller faces that only
+they would find stay unmasked. Every result then reports `tilePassesSkipped` and the warning
+`TILES_SKIPPED_LARGE_FACE`; show it to the user. Read
+[Score threshold](score-threshold.md#opt-in-skip-the-tile-passes-on-a-large-face-weakens-protection) before you use it.
+
 ## File mode
 
 File mode reads a JPEG, HEIC or PNG file (decoded by the system), covers the faces and writes a new JPEG. Nothing is kept when a call fails or is

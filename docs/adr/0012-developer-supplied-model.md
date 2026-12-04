@@ -247,8 +247,8 @@ public class ProfileCheckResult /* detections: List<FaceBox>, bestIoU: List<Floa
 ### 3. Library rules that are the same for every model
 
 - **Tiling.** The tile is the model's input size in source pixels (1:1; tiles are never scaled). The input may be
-  non-square, for example 640 × 480. Overlap is 0.25 on each axis, every image is tiled, and there is one global pass,
-  which shrinks the whole working image to the input size.
+  non-square, for example 640 × 480. Overlap is 0.25 on each axis, every image is tiled (one exception, the opt-in tile skip below, which is off by
+  default), and there is one global pass, which shrinks the whole working image to the input size.
 - **Small inputs (plain statement for the documentation).** With overlap 0.25, a face lies whole inside some tile
   only if it is at most about a quarter of the tile side. Larger faces rely on partial detection in tiles or on the
   global pass, which shrinks them by working size / input size. A small model input can therefore miss mid-size faces
@@ -271,6 +271,20 @@ public class ProfileCheckResult /* detections: List<FaceBox>, bestIoU: List<Floa
     image passed in).
   Loading, creation and masking proceed normally. Extra passes at intermediate scales, which would close the gap, are a candidate for a later version,
   not for 0.1.0.
+- **Opt-in tile skip on a large face (0.1.3, off by default, weakens protection).**
+  `FaceMaskerConfig.largeFaceTileSkip = LargeFaceTileSkip(minScore, minFaceArea = 0.30)`. After the global pass, when
+  one of its boxes, clipped to the image, has a score of at least `minScore` and an area of at least `minFaceArea` (0.25
+  to 1.0) of the image area, no tile pass runs and `Timings.passes` is 1. `minScore` is required, above 0 and below 1,
+  and at least the profile's `scoreThreshold` (checked when the masker is created): it does not move with the
+  threshold, so the set of photos that trigger does not grow when the threshold is lowered and the union property
+  (a lower threshold never removes or shrinks a mask, stated below) holds with the option on. A box admitted only by
+  a size rule scores below `scoreThreshold` and never triggers. What is lost: faces that only the tile passes find stay
+  unmasked. The global pass alone finds only faces of a size that the detector can see after the shrink: a detector
+  that needs faces of about 10 to 16 px at its input (ESTIMATE) sees, at a
+  3,500 px working size and a 640 px input, faces of about 55 to 88 px (10 to 16 px × 3,500 / 640) and larger; a
+  model that needs larger faces needs more. A false large face with a high score also turns the tile passes off. Every
+  `Detection`, `MaskResult` and `FileResult` carries `tilePassesSkipped` and the warning `TILES_SKIPPED_LARGE_FACE`.
+  A photo that needs no tiles, and `PlanMasker`, report false.
 - **Letterbox.** Top-left, padded with black; never stretched and never upscaled. Boxes are mapped back by FaceBlur's
   own transform.
 - **Merging.** The cross-pass merge uses IoU 0.4 or containment 0.7, with the cut-box rules. **Lowering the score
@@ -369,7 +383,8 @@ public class ProfileCheckResult /* detections: List<FaceBox>, bestIoU: List<Floa
   within the library's size limits needs fewer passes than this with any allowed input size, so the cap never refuses
   a valid call; it is a fail-closed guard against a broken pass computation. If it is ever exceeded, the call throws
   `ImageTooLarge` before the first pass; its `limit` is the pixel count of the largest square working image whose
-  passes fit the cap for this input size, and its message names the model input size. A tile is never skipped. (No
+  passes fit the cap for this input size, and its message names the model input size. A tile is never skipped by the library on its own; the only exception is the opt-in tile skip
+  below (0.1.3, off by default). (No
   creation-time check is needed, because no allowed profile can make the cap refuse a normal photo.)
 
 ### 4. Loading and creation: steps and fail-closed checks

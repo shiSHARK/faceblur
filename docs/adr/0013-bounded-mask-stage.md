@@ -215,7 +215,11 @@ proof notes:
   GRADIENT_OVAL gradient follow its scaled copies. Every place that decides "inside" (coverage map, composite, fills,
   `MaskGeometry`) evaluates the same function with the same float inputs. Its float value is not proven monotone along
   a row, so the coverage map and the composite test every pixel of a rounded mask on its own instead of searching row
-  spans; the result equals the per-pixel reference engine (equality tests at c = 0.25 and 1). The draw order uses the
+  spans. The stage-equality tests (c = 0.25 and 1) compare the bounded stage with the old per-pixel engine kept in the
+  test sources, whose per-pixel radius calls the same library function (`shapeRadius`, the gauge). They show that the
+  coverage map, the span handling and the composite give that engine's pixels exactly; they do not check the gauge
+  itself, because both sides use it. The gauge is checked by its own unit tests (against a bisection on the inside
+  test, homogeneity, the ellipse containment) and the box-coverage tests above. The draw order uses the
   drawn area 4ab − (4 − π)·r². A plan with a rounded mask stores one more float per mask (7 instead of 6; still at
   most 128 bytes per mask); a plan without one is sized exactly as before.
 

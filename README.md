@@ -18,6 +18,11 @@ miss faces, and masks cover only the faces that the model finds. Check the resul
   covers the whole box. Lower the size only after checking your photos with faceblur-eval. A rectangle can have rounded
   corners; FaceBlur reduces the corner radius of a mask where needed so that the corner never cuts into the detected
   face box, and the mask never covers less than an ellipse of the same size.
+- **Optional detection settings (0.1.3), off by default.** `DetectorProfile.sizeRules` lets smaller faces use a lower
+  score threshold; it never raises one, and it finds more small faces and more false masks.
+  `FaceMaskerConfig.largeFaceTileSkip` **weakens protection**: when the whole-photo pass finds one large face, the tile
+  passes do not run, so smaller faces that only they would find stay unmasked; every result reports it
+  (`tilePassesSkipped`, warning `TILES_SKIPPED_LARGE_FACE`). See [Score threshold](docs/guides/score-threshold.md).
 - **Metadata removed.** File mode builds the output JPEG from the masked pixels. It carries none of the source file's
   metadata, unless you explicitly keep a group (GPS, date and time, camera) with an allow-list; each group keeps
   personal data in the output.
@@ -101,7 +106,8 @@ never publish the original instead. The full walk-through, with Java and in-memo
 
 ## Privacy rules of this repository
 
-- Opaque masks only; no style, setting or option weakens them.
+- Opaque masks only: no style makes a mask blurred, pixelated, transparent or partial. A setting that can leave faces
+  unmasked or masks smaller is documented with its trade-off.
 - No network code in the library; builds check the dependencies and the merged manifests.
 - Report a suspected privacy problem (a face left visible by a documented setup, metadata in an output) privately, as
   described in [SECURITY.md](SECURITY.md), never as a public issue and never with the photo. Other bugs and questions

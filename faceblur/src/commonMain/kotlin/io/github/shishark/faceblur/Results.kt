@@ -23,7 +23,11 @@ public class Timings internal constructor(
     public val orientScaleMs: Double?,
     /** Detection, all passes; 0 when the call did not detect (applying a plan). */
     public val detectMs: Double,
-    /** Detector passes: 1 global pass plus one per tile; 0 when the call did not detect. */
+    /**
+     * Detector passes: 1 global pass plus one per tile; 0 when the call did not detect. When the opt-in
+     * [FaceMaskerConfig.largeFaceTileSkip] skipped the tile passes, only the global pass ran and this is 1
+     * (see [Detection.tilePassesSkipped]).
+     */
     public val passes: Int,
     /** Writing the masks; 0 when the call wrote none (detect only). */
     public val maskMs: Double,

@@ -1,6 +1,6 @@
 # Releasing FaceBlur
 
-Status: current for 0.1.0. Every publication (Maven Central, GitHub Release, Swift package tag) needs the
+Status: current for 0.1.3. Every publication (Maven Central, GitHub Release, Swift package tag) needs the
 maintainer's explicit approval at the time of release. Maven Central versions are permanent.
 
 ## Versioning

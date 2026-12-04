@@ -1,6 +1,6 @@
 # FaceBlur architecture
 
-Status: current for 0.1.0; history: first draft 2026-11-01, revised 2026-11-01 after review and again at the start of milestone 1
+Status: current for 0.1.3; history: first draft 2026-11-01, revised 2026-11-01 after review and again at the start of milestone 1
 (accepted ADRs 0005 and 0006, only privacy-reliable options in ADR 0002), and after the owner approved the settings
 table (detection floor with a separate smaller output, `GRADIENT_OVAL` default with the opacity invariant, pixel
 limit that never lowers detection, fail-closed errors). Decisions referenced here are in
@@ -181,7 +181,7 @@ sequenceDiagram
     C->>K: maskInPlace(image) / detect(image) / applyMasks(image, plan)
     K->>K: checks: main thread? concurrent use? closed? supported image?
     K->>T: detect(image)
-    loop global pass (≤ model input) + tiles of the model input size, 25 % overlap per axis
+    loop global pass (≤ model input) + tiles of the model input size, 25 % overlap per axis (no tile pass when the opt-in large-face tile skip triggers after the global pass)
         T->>T: cancellation check
         T->>Y: crop + scale (platform fast path or common resampler), letterbox top-left
         Y->>R: run(input tensor per profile: colour order, layout, scaling; reused buffer)
@@ -442,6 +442,8 @@ In-memory callers follow the same rule: scale to no less than 3,500 px before Fa
 | Model | none; required, supplied by the app (bytes or path); size cap 50 MiB by default, adjustable | `DetectorModel.load(source, profile, maxModelBytes)` |
 | Model profile | required: format, input width/height (128-1,280 px), score threshold (any value in (0, 1)), expected SHA-256 of the model file (required), minimum mask expansion (1.6 / 1.8 by default, at least 1.2 / 1.2); a small input can miss mid-size faces, so below a smaller input side of 384 px at 3,500 px (growing with the working size) the non-blocking `SMALL_INPUT` warning is reported in `ModelInfo` and in each result | `DetectorProfile` (the developer's responsibility) |
 | Tile side / overlap / tile everything above | model input size / 0.25 per axis / 0 px (always tile) | internal (not exposed) |
+| Skip the tile passes on a large face (opt-in, weakens protection) | off; when on, needs `minScore` (required) and `minFaceArea` 0.25-1.0 (default 0.30); reported in every result | `FaceMaskerConfig.largeFaceTileSkip` |
+| Score thresholds by face size (optional, only lower) | none; up to 4 bands | `DetectorProfile.sizeRules` |
 | Global pass | ≤ model input | internal |
 | Cross-pass NMS / in-pass NMS / containment merge | 0.4 / 0.3 (skipped only for NMS inside the model graph) / 0.7; caps raise an error, never truncate | internal (not exposed) |
 | Mask | ellipse, ×1.6 width, ×1.8 height (or the profile's larger minimum), outward feather 0.10 | `MaskingConfig` (shape, expandX/Y, feather, cornerRadius of a rectangle) |
