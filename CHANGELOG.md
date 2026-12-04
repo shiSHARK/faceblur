@@ -6,7 +6,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project follows
 [Semantic Versioning](https://semver.org/); the API is not stable before 1.0, and breaking changes are listed here.
 
-## [Unreleased]
+## [0.1.3] - 2026-12-04
 
 ### Added
 
@@ -34,7 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   mask where needed so that the corner never cuts into the detected face box: every pixel that overlaps the box, even
   by a fraction of a pixel, is exactly as opaque as with square corners. The mask never covers less than an `ELLIPSE`
   with the same expansion. `Mask.cornerRadius` holds the radius in pixels, and a new `Mask.exact` overload
-  takes one as given. Ignored for `ELLIPSE`; with 0 every mask and image is the same as before.
+  takes one as given. Ignored for `ELLIPSE`; with 0 every mask and image is the same as before. Rounded masks are
+  tested pixel by pixel, so with radius 1 the mask step takes about twice as long as with square corners.
 
 ### Changed
 
