@@ -15,7 +15,9 @@ miss faces, and masks cover only the faces that the model finds. Check the resul
   partial style. A mask is 1.6 times the width and 1.8 times the height of the face box by default; it can be made
   larger (up to 3.0) or smaller than the default down to 1.2 × 1.2. Below the default a mask can leave forehead, chin,
   ears or hair visible. At 1.2 × 1.2 an ellipse leaves the corners of the detected face box uncovered; a rectangle
-  covers the whole box. Lower the size only after checking your photos with faceblur-eval.
+  covers the whole box. Lower the size only after checking your photos with faceblur-eval. A rectangle can have rounded
+  corners; FaceBlur reduces the corner radius of a mask where needed so that the corner never cuts into the detected
+  face box, and the mask never covers less than an ellipse of the same size.
 - **Metadata removed.** File mode builds the output JPEG from the masked pixels. It carries none of the source file's
   metadata, unless you explicitly keep a group (GPS, date and time, camera) with an allow-list; each group keeps
   personal data in the output.

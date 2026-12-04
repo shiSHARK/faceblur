@@ -315,4 +315,76 @@ class CoveredPartsLimitTest {
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()
     }
+
+    /**
+     * Rounded corners (0.1.3): the conditional covered parts are drawn for a RECTANGLE with rounded corners, so they
+     * count against the limit in the merge when the instance draws them, are kept preferentially when faces plus every
+     * part exceed the limit, and a rounded masking on a detection that lacks them is refused like a plan of that size.
+     */
+    @Test
+    fun conditionalPartsCountAgainstTheLimitForRoundedCorners() {
+        fun r(l: Number, t: Number, rr: Number, b: Number) = RectF(l.toFloat(), t.toFloat(), rr.toFloat(), b.toFloat())
+        val candidates = listOf(
+            // Face A: a covered part whose rectangle sticks out of the face's ellipse (conditional).
+            MergeCandidate(DetectedFace(r(100, 100, 180, 230), 0.9f), true),
+            MergeCandidate(DetectedFace(r(100, 100, 250, 250), 0.6f), false),
+            // Face B: a covered part whose rectangle lies inside the face's ellipse.
+            MergeCandidate(DetectedFace(r(550, 150, 600, 200), 0.9f), true),
+            MergeCandidate(DetectedFace(r(500, 100, 650, 250), 0.6f), false),
+        )
+        val rounded = MaskingConfig(shape = MaskShape.RECTANGLE, cornerRadius = 0.5f)
+        val smaller = MaskingConfig(expandX = 1.2f, expandY = 1.2f)
+        fun detection(m: MergeResult) = Detection(
+            6_000,
+            6_000,
+            m.faces.map { it.toFaceBox() },
+            Timings(null, null, 0.0, 1, 0.0, null, 0.0, null),
+            false,
+            MaskingConfig(),
+            emptyList(),
+            m.allParts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox(), it.covered, it.conditional) },
+            m.covers,
+            omittedCoveredParts = m.omittedCoveredParts,
+            omittedConditionalParts = m.omittedConditionalParts,
+            minExpandX = 1.2f,
+            minExpandY = 1.2f,
+        )
+        val all = Nms.mergeCandidates(candidates, 0.4f, 0.7f, maxMasks = 4)
+        assertEquals(2, all.faces.size)
+        assertEquals(listOf(true, true), all.allParts.map { it.covered })
+        assertEquals(listOf(true, false), all.allParts.map { it.conditional })
+        assertEquals(2, detection(all).toMaskPlan().masks.size, "default: faces only, as in 0.1.2")
+        assertEquals(3, detection(all).toMaskPlan(rounded).masks.size, "rounded: plus the conditional part")
+        assertEquals(4, detection(all).toMaskPlan(smaller).masks.size, "below the default: every part")
+        // Faces plus every part exceed 3: no covered part is kept (as without rounded corners); rounded and smaller
+        // maskings are refused with their counts.
+        val three = Nms.mergeCandidates(candidates, 0.4f, 0.7f, maxMasks = 3)
+        assertEquals(emptyList(), three.allParts)
+        assertEquals(2, three.omittedCoveredParts)
+        assertEquals(1, three.omittedConditionalParts)
+        assertEquals(2, detection(three).toMaskPlan().masks.size)
+        assertEquals(2, detection(three).toMaskPlan(MaskingConfig(shape = MaskShape.RECTANGLE)).masks.size)
+        val e3 = assertFailsWith<FaceMaskException.InvalidConfiguration> { detection(three).toMaskPlan(smaller) }
+        assertTrue(e3.message!!.endsWith("; the plan has 4 masks"), "${e3.message}")
+        val e2 = assertFailsWith<FaceMaskException.InvalidConfiguration> { detection(three).toMaskPlan(rounded) }
+        assertEquals("masks", e2.parameter)
+        assertTrue(e2.message!!.endsWith("; the plan has 3 masks"), "${e2.message}")
+        // An instance that draws the conditional parts keeps and counts them: 3 fit, the other covered part is
+        // omitted; its own rounded plan draws 3 masks.
+        val kept = Nms.mergeCandidates(candidates, 0.4f, 0.7f, maxMasks = 3, drawConditionalParts = true)
+        assertEquals(listOf(true), kept.allParts.map { it.conditional })
+        assertEquals(1, kept.omittedCoveredParts)
+        assertEquals(0, kept.omittedConditionalParts)
+        assertEquals(3, detection(kept).toMaskPlan(rounded).masks.size)
+        // An instance that draws the conditional parts counts them in the merge.
+        assertEquals(
+            1,
+            Nms.mergeCandidates(candidates, 0.4f, 0.7f, maxMasks = 3, drawConditionalParts = true).allParts.size,
+        )
+        val over = assertFailsWith<OutputCheckFailed> {
+            Nms.mergeCandidates(candidates, 0.4f, 0.7f, maxMasks = 2, drawConditionalParts = true)
+        }
+        assertEquals(listOf("TOO_MANY_MASKS"), over.findings)
+        assertEquals(3L, over.maskCount)
+    }
 }

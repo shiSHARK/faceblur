@@ -264,6 +264,12 @@ public fun maskJpeg(input: InputStream, output: OutputStream, options: FileOptio
   `Manual`). Factories: `Mask.fromFace(box, masking)` (the expansion of `masking`, by default ×1.6 width and ×1.8
   height (raised from ×1.35 / ×1.55 before 0.1.0; from 0.1.3 down to ×1.2), and the fixed centre shift of 0.08 × height), `Mask.manual(left, top, right, bottom, masking)` (same expansion, so a hand-drawn box
   is covered like a detected one), `Mask.exact(shape, centerX, centerY, radiusX, radiusY)` (no expansion).
+  Since 0.1.3 a mask also holds `cornerRadius` (pixels; 0 for an ellipse and for square corners): `fromFace` and
+  `manual` take it from `MaskingConfig.cornerRadius` with the per-mask cap of decision 10, and the overload
+  `Mask.exact(shape, centerX, centerY, radiusX, radiusY, cornerRadius)` takes it as given (0 to min(radiusX, radiusY)).
+  `MaskingConfig` keeps its 0.1.2 constructor unchanged and gains one constructor whose last, required parameter is
+  `cornerRadius` (binary compatibility: a defaulted parameter appended to the old constructor would change its JVM and
+  klib signatures).
   The outward feather is a property of `MaskingConfig`, never of the face region.
   For detected faces, the expansion per axis is the larger of the profile's minimum (`minMaskExpandX`/`Y`) and the
   instance's `MaskingConfig`; the `MaskingConfig` carried by a `Detection` is this effective one (ADR 0012 decision 3).
@@ -741,6 +747,7 @@ named target factory); whether a Kotlin `@RequiresOptIn` marker is added as well
 | Merge and NMS thresholds | lower thresholds merge neighbouring faces into one box | not exposed | 0.4 / 0.7 / 0.3 | fixed; the in-pass 0.3 is skipped only for `nmsInGraph`; no truncation | approved | measured configuration; reference test (ADR 0009) |
 | Mask size `expandX`, `expandY` | smaller masks leave forehead, chin, ears or hair uncovered; an ellipse covers the box corners only while (1/expandX)² + (1.16/expandY)² ≤ 1, so with equal expansions on both axes only from √(1 + 1.16²), a little over 1.5 | exposed; smaller than the default only together with the profile minimum | 1.6 / 1.8 | 1.2 to 3.0 | approved by the owner (lowered to 1.2 in 0.1.3) | the default stays the measured configuration; with the same centre a larger ellipse contains the smaller one; at 1.2 × 1.2 an ellipse leaves the box corners uncovered and a rectangle covers all of it (tested); part masks: the part test answers for the default expansion and above, and below the default on either axis every part mask is drawn, so every 0.1.2 configuration gives the same masks (union property tested at 1.2) |
 | Mask position `shiftUp` | moves the mask off the face | not exposed | 0.08 | fixed | approved | measured configuration |
+| `cornerRadius` (RECTANGLE) | rounded corners cut the rectangle's corners; at small expansions a corner could cut into the detected box | exposed; capped per mask so the corner never enters the detected box; part masks drawn when not provably inside | 0 | 0 to 1 of the shorter half-side; `Mask.exact` 0 to min(radiusX, radiusY) px | approved by the owner (0.1.3) | geometry: the rounded rectangle contains the ellipse of the same radii; the cap keeps the box covered; opacity invariant tests (a)-(f) (ADR 0013, rounded corners) |
 | `feather` | none: it blends only outside the opaque core (invariant above) | exposed | 0.10 | 0 to 0.5 (at least 1 px is always applied) | approved | opacity invariant, tests (a)-(c) |
 | `style` | a transparent, reversible or partial style would leave face information | exposed, opaque styles only | `GRADIENT_OVAL` | `GRADIENT_OVAL`, `SMOOTH_FILL`, `SOLID`; never any other | approved (default changed by the owner) | opacity invariant, tests (a)-(f), for every `MaskStyle` entry |
 | `shape` | none: the rectangle contains the ellipse | exposed | `ELLIPSE` | `ELLIPSE`, `RECTANGLE` | approved | geometry |

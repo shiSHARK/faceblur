@@ -53,6 +53,49 @@ class BoundedStageEqualityTest {
         }
     }
 
+    /**
+     * Rounded corners (0.1.3): rectangles with a corner radius of 0.25 and 1 of the shorter radius, mixed with ellipses
+     * and square rectangles, against the per-pixel reference (whose radius is the same gauge function): the coverage
+     * map and the composite of rounded masks test every pixel, so they must give the reference's pixels exactly.
+     */
+    @Test
+    fun randomPlansWithRoundedCornersAreBitIdenticalToThePerPixelReference() {
+        for (c in listOf(0.25f, 1f)) {
+            for (seed in 21..28) {
+                val r = Random(seed)
+                val w = 80 + r.nextInt(300)
+                val h = 60 + r.nextInt(240)
+                val img = stageImage(w, h, seed)
+                for (i in img.data.indices step 11) img.data[i] = (r.nextInt(256) shl 24) or (img.data[i] and 0xFFFFFF)
+                val masks = randomMasks(r, w, h, 1 + r.nextInt(20), maxRadius = 30f + r.nextInt(150)).map { g ->
+                    if (g.shape == MaskShape.RECTANGLE &&
+                        r.nextInt(4) != 0
+                    ) {
+                        g.copy(corner = c * minOf(g.rx, g.ry))
+                    } else {
+                        g
+                    }
+                }
+                for (s in settingsList) {
+                    val (old, new) = both(img, masks, s)
+                    assertContentEquals(old, new, "corner $c seed $seed ${w}x$h ${s.style} feather ${s.feather}")
+                }
+            }
+        }
+        // Big rounded masks on a coarse fill grid, overlapping, one partly outside the image.
+        val img = stageImage(900, 700, 78)
+        val big = listOf(
+            MaskGeometry(300f, 300f, 260f, 220f, MaskShape.RECTANGLE, 220f),
+            MaskGeometry(520f, 380f, 230f, 300f, MaskShape.RECTANGLE, 57.5f),
+            MaskGeometry(880f, 650f, 200f, 120f, MaskShape.ELLIPSE),
+            MaskGeometry(450.5f, 20.5f, 0.6f, 3f, MaskShape.RECTANGLE, 0.6f),
+        )
+        for (s in settingsList) {
+            val (old, new) = both(img, big, s)
+            assertContentEquals(old, new, "big rounded ${s.style} feather ${s.feather}")
+        }
+    }
+
     @Test
     fun bigMasksOnACoarseGridAndTinyMasksAreBitIdentical() {
         val w = 900

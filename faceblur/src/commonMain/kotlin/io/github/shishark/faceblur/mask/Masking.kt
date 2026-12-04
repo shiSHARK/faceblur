@@ -10,6 +10,8 @@ import io.github.shishark.faceblur.geometry.DetectedFace
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.nextDown
 import kotlin.math.sqrt
 
 internal enum class CenterColorSource {
@@ -47,6 +49,11 @@ internal data class MaskSettings(
     val innerSolidFraction: Float = 0.45f,
     /** GRADIENT_OVAL / SMOOTH_FILL: width of the sampling ring outside the mask, as a fraction of the radius. */
     val ringWidth: Float = 0.15f,
+    /**
+     * RECTANGLE only: corner radius as a fraction of the shorter half-side (0..1), capped per mask in [MaskPainter.maskFor]
+     * so that the corner never enters the face box. Ignored for ELLIPSE.
+     */
+    val cornerRadius: Float = 0f,
 ) {
     init {
         requireIn("expandX", expandX, MIN_EXPAND, MAX_EXPAND)
@@ -55,6 +62,7 @@ internal data class MaskSettings(
         requireIn("feather", feather, 0f, 1f)
         requireIn("innerSolidFraction", innerSolidFraction, 0f, 1f)
         requireIn("ringWidth", ringWidth, 0f, 1f)
+        requireIn("cornerRadius", cornerRadius, 0f, 1f)
         if (!containsReferenceMask()) {
             throw CoreFailure.InvalidSetting(
                 "shiftUp",
@@ -70,7 +78,8 @@ internal data class MaskSettings(
      * further). Exact test in box-normalised coordinates (x / box width, y / box height; independent of the box): the
      * reference is centred at y = -[DEFAULT_SHIFT_UP] with half-axes min([expandX], [DEFAULT_EXPAND_X]) / 2 and
      * min([expandY], [DEFAULT_EXPAND_Y]) / 2. For every setting valid before 0.1.3 (expansion at least the default)
-     * the reference is the default mask, as before.
+     * the reference is the default mask, as before. Rounded rectangles ([cornerRadius] > 0) are accepted only at the
+     * fixed shift.
      */
     private fun containsReferenceMask(): Boolean {
         val a0 = minOf(expandX, DEFAULT_EXPAND_X) / 2.0
@@ -79,6 +88,8 @@ internal data class MaskSettings(
         val b = expandY / 2.0
         // Offset of the default centre in this mask's frame (y grows downwards, shiftUp moves the mask up).
         val d = shiftUp.toDouble() - DEFAULT_SHIFT_UP.toDouble()
+        // Rounded corners only at the fixed shift: the mask is then its own reference.
+        if (rounded) return d == 0.0
         if (shape == MaskShape.RECTANGLE) return a >= a0 && d - b0 >= -b - EPS && d + b0 <= b + EPS
         // A default boundary point (a0 cos t, d + b0 sin t) must satisfy (x / a)² + (y / b)² <= 1 for every t.
         // With s = sin t this is the quadratic f(s) = p s² + q s + c on [-1, 1].
@@ -93,6 +104,9 @@ internal data class MaskSettings(
         }
         return maxF <= 1.0 + EPS
     }
+
+    /** True when masks of these settings are rectangles with rounded corners. */
+    val rounded: Boolean get() = shape == MaskShape.RECTANGLE && cornerRadius > 0f
 
     companion object {
         /** Largest expansion factor accepted (keeps mask extents finite and bounded). */
@@ -114,18 +128,29 @@ internal data class MaskSettings(
     }
 }
 
-/** Final mask placed on the image for one face (ellipse or rectangle, full-image pixel coordinates). */
-internal data class MaskGeometry(val cx: Float, val cy: Float, val rx: Float, val ry: Float, val shape: MaskShape) {
+/**
+ * Final mask placed on the image for one face (ellipse or rectangle, full-image pixel coordinates). [corner] is the
+ * corner radius of a rectangle in pixels (0..min([rx], [ry]); 0: square corners); ignored for an ellipse.
+ */
+internal data class MaskGeometry(
+    val cx: Float,
+    val cy: Float,
+    val rx: Float,
+    val ry: Float,
+    val shape: MaskShape,
+    val corner: Float = 0f,
+) {
     /**
      * Normalized radius of the point ([px], [py]): 1 on the mask boundary, < 1 inside. Ellipse: Euclidean in
-     * coordinates scaled by 1/rx, 1/ry; rectangle: Chebyshev (max of the two). The pixel (x, y) is represented
-     * by its centre (x + 0.5, y + 0.5).
+     * coordinates scaled by 1/rx, 1/ry; rectangle: Chebyshev (max of the two); rounded rectangle: its gauge function
+     * ([shapeRadius]). The pixel (x, y) is represented by its centre (x + 0.5, y + 0.5).
      */
     fun normalizedRadius(px: Float, py: Float): Float {
         if (rx <= 0f || ry <= 0f) return Float.POSITIVE_INFINITY
         val dx = (px - cx) / rx
         val dy = (py - cy) / ry
-        return if (shape == MaskShape.ELLIPSE) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+        val ellipse = shape == MaskShape.ELLIPSE
+        return shapeRadius(dx, dy, ellipse, cornerRatio(ellipse, corner, rx), cornerRatio(ellipse, corner, ry))
     }
 
     /** True when the centre of pixel ([x], [y]) is inside the opaque mask (exactly the pixels that are fully replaced). */
@@ -163,14 +188,47 @@ internal object MaskPainter {
         if (r.right < r.left || r.bottom < r.top) throw CoreFailure.InvalidFaceBox("inverted edges")
         val w = max(0f, r.width)
         val h = max(0f, r.height)
-        return MaskGeometry(
+        val g = MaskGeometry(
             cx = r.centerX,
             cy = r.centerY - config.shiftUp * h,
             rx = w * config.expandX / 2f,
             ry = h * config.expandY / 2f,
             shape = config.shape,
         )
+        return if (config.rounded) g.copy(corner = cappedCorner(face, g, config.cornerRadius)) else g
     }
+
+    /**
+     * The corner radius in pixels of the rounded rectangle [g] for the face box of [face]: [fraction] × the shorter
+     * half-side, capped so that the corner never enters the box. The binding box corner is the one with the smallest
+     * margins dx, dy to the mask's sides (with the fixed shift, a lower one); its corner arc passes outside the box
+     * corner when (r - dx)² + (r - dy)² <= r², i.e. r <= dx + dy + sqrt(2 dx dy). The margins are taken from the float
+     * geometry as drawn, in double precision, less [CAP_MARGIN_PX] plus [CAP_MARGIN_REL] of the larger radius, so
+     * that the float evaluation of the mask pixels keeps every pixel centre of the box inside the opaque mask.
+     * A margin at or below 0 gives square corners (0).
+     */
+    private fun cappedCorner(face: DetectedFace, g: MaskGeometry, fraction: Float): Float {
+        val wanted = fraction * min(g.rx, g.ry)
+        if (!(wanted > 0f)) return 0f
+        val b = face.rect
+        val cx = g.cx.toDouble()
+        val cy = g.cy.toDouble()
+        val rx = g.rx.toDouble()
+        val ry = g.ry.toDouble()
+        val margin = CAP_MARGIN_PX + CAP_MARGIN_REL * max(rx, ry)
+        val dx = min(b.left.toDouble() - (cx - rx), (cx + rx) - b.right.toDouble()) - margin
+        val dy = min(b.top.toDouble() - (cy - ry), (cy + ry) - b.bottom.toDouble()) - margin
+        if (!(dx > 0.0 && dy > 0.0)) return 0f
+        val rMax = dx + dy + sqrt(2.0 * dx * dy)
+        // Rounded down to a float at or below rMax.
+        var cap = rMax.toFloat()
+        if (cap.toDouble() > rMax) cap = cap.nextDown()
+        return if (cap < wanted) max(cap, 0f) else wanted
+    }
+
+    /** Margin of the corner cap: 0.05 px plus 1e-4 of the larger radius (as the part test's). */
+    private const val CAP_MARGIN_PX = 0.05
+    private const val CAP_MARGIN_REL = 1e-4
 
     /**
      * Apply [config] to every face in place. Fail closed: invalid boxes, masks or images throw a
@@ -209,14 +267,65 @@ internal object MaskPainter {
 
     /**
      * The area in square pixels of [g]'s opaque mask as the stage draws it (radii below [PreparedMask.MIN_RADIUS]
-     * raised to it): π·(rx·ry) for an ellipse, 4·rx·ry for a rectangle. NaN for a mask the stage rejects.
+     * raised to it): π·(rx·ry) for an ellipse, 4·rx·ry for a rectangle, 4·rx·ry - (4 - π)·r² for a rectangle with
+     * corner radius r. NaN for a mask the stage rejects.
      */
     fun drawnArea(g: MaskGeometry): Double {
         val rx = max(g.rx, PreparedMask.MIN_RADIUS).toDouble()
         val ry = max(g.ry, PreparedMask.MIN_RADIUS).toDouble()
-        return if (g.shape == MaskShape.ELLIPSE) PI * (rx * ry) else 4.0 * rx * ry
+        if (g.shape == MaskShape.ELLIPSE) return PI * (rx * ry)
+        if (!(g.corner > 0f)) return 4.0 * rx * ry
+        val c = g.corner.toDouble()
+        return 4.0 * rx * ry - (4.0 - PI) * (c * c)
     }
 
     /** Ascending [drawnArea] (a total order: NaN last); no boxing. */
     private val byDrawnArea = Comparator<MaskGeometry> { a, b -> drawnArea(a).compareTo(drawnArea(b)) }
+}
+
+/**
+ * The normalised radius of the offset ([dx], [dy]) from a mask's centre, divided by its radii: 1 on the boundary,
+ * below 1 inside. Ellipse: sqrt(dx² + dy²); rectangle: max(|dx|, |dy|), unchanged; rectangle with rounded corners
+ * ([rhoX] and [rhoY] > 0: the corner radius divided by each radius, from [cornerRatio]): its gauge function
+ * ([roundedRadius]). Every place that decides "inside" or computes a fill radius calls this, with the same float
+ * inputs, so the decision is the same everywhere.
+ */
+internal fun shapeRadius(dx: Float, dy: Float, ellipse: Boolean, rhoX: Float, rhoY: Float): Float = when {
+    ellipse -> sqrt(dx * dx + dy * dy)
+    rhoX > 0f && rhoY > 0f -> roundedRadius(abs(dx), abs(dy), rhoX, rhoY)
+    else -> max(abs(dx), abs(dy))
+}
+
+/** The corner radius [corner] in units of the radius [r] (0 for an ellipse or square corners). */
+internal fun cornerRatio(ellipse: Boolean, corner: Float, r: Float): Float =
+    if (ellipse || !(corner > 0f)) 0f else corner / r
+
+/**
+ * The gauge function of the rounded rectangle with half-sides 1 and corner radii [rhoX], [rhoY] (normalised: an
+ * elliptical corner arc) at the point ([ax], [ay]) >= 0: the scale λ at which the point lies on the boundary of λ·R.
+ * λ <= 1 is the rounded rectangle itself; the outward soft edge and the fills follow its scaled copies.
+ *
+ * With m = max(ax, ay) (the rectangle's gauge, a lower bound): outside the corner zone (ax <= m (1 - rhoX) or
+ * ay <= m (1 - rhoY)) the gauge is m. In the corner zone λ solves
+ * ((ax - λ(1 - rhoX)) / rhoX)² + ((ay - λ(1 - rhoY)) / rhoY)² = λ², computed without cancellation as
+ * λ = g / (b + rhoX rhoY sqrt(g - e²)) with g = (ax rhoY)² + (ay rhoX)², b = (1 - rhoX) ax rhoY² + (1 - rhoY) ay rhoX²
+ * and e = (1 - rhoX) ay - (1 - rhoY) ax (double precision). A result that is not a finite number above m gives m:
+ * the rectangle's gauge, which only adds masking.
+ */
+internal fun roundedRadius(ax: Float, ay: Float, rhoX: Float, rhoY: Float): Float {
+    val m = max(ax, ay)
+    if (!(ax > m * (1f - rhoX) && ay > m * (1f - rhoY))) return m
+    val x = ax.toDouble()
+    val y = ay.toDouble()
+    val px = rhoX.toDouble()
+    val py = rhoY.toDouble()
+    val qx = 1.0 - px
+    val qy = 1.0 - py
+    val xs = x * py
+    val ys = y * px
+    val g = xs * xs + ys * ys
+    val b = qx * x * py * py + qy * y * px * px
+    val e = qx * y - qy * x
+    val lambda = (g / (b + px * py * sqrt(max(0.0, g - e * e)))).toFloat()
+    return if (lambda > m && lambda.isFinite()) lambda else m
 }

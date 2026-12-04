@@ -160,9 +160,9 @@ class WorkingAreaTest {
     fun anOverflowingSizeIsNotEnoughMemoryWithoutAllocating() {
         val huge = Long.MAX_VALUE / 4
         val slots = AreaLayout.SlotCounts(huge, 0, 0, 0)
-        assertFailsWith<CoreFailure.NotEnoughMemory> { AreaLayout.sizeOf(1, 1, slots, 64, 64, 0, 0) }
+        assertFailsWith<CoreFailure.NotEnoughMemory> { AreaLayout.sizeOf(1, 6, 1, slots, 64, 64, 0, 0) }
         assertFailsWith<CoreFailure.NotEnoughMemory> {
-            AreaLayout.sizeOf(Long.MAX_VALUE / 2, 1, AreaLayout.SlotCounts(0, 0, 0, 0), 64, 64, 0, 0)
+            AreaLayout.sizeOf(Long.MAX_VALUE / 2, 6, 1, AreaLayout.SlotCounts(0, 0, 0, 0), 64, 64, 0, 0)
         }
         assertFailsWith<CoreFailure.NotEnoughMemory> { AreaLayout.scratchBytes(MaskStyle.GRADIENT_OVAL, huge, 0, 0) }
         assertFailsWith<CoreFailure.NotEnoughMemory> { checkedAdd(Long.MAX_VALUE, 1) }
@@ -443,6 +443,8 @@ class WorkingAreaTest {
         assertTrue(scratch <= (18.5 * 1024 * 1024).toLong() + 4096, "SMOOTH_FILL scratch at the cap: $scratch")
         val perMask = AreaLayout.MASK_FLOATS * 4 + AreaLayout.MASK_INTS * 4 + 1
         assertTrue(perMask <= 128, "at most 128 bytes per mask ($perMask)")
+        val perRounded = AreaLayout.MASK_FLOATS_ROUNDED * 4 + AreaLayout.MASK_INTS * 4 + 1
+        assertTrue(perRounded <= 128, "at most 128 bytes per mask with rounded corners ($perRounded)")
         val goScratch = AreaLayout.scratchBytes(MaskStyle.GRADIENT_OVAL, 128, 0, 0)
         assertTrue(goScratch < 128 * 1024, "GRADIENT_OVAL scratch under 128 KiB ($goScratch)")
     }

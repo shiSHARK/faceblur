@@ -72,11 +72,25 @@ class EdgeLeakTest {
 
     private fun leaks(out: IntArray): Int = out.count { (it and 0xFFFFFF) == (unique and 0xFFFFFF) }
 
-    private fun run(style: MaskStyle, shape: MaskShape, source: CenterColorSource, ex: Float, ey: Float) {
-        val cfg = MaskSettings(style = style, shape = shape, centerColorSource = source, expandX = ex, expandY = ey)
+    private fun run(
+        style: MaskStyle,
+        shape: MaskShape,
+        source: CenterColorSource,
+        ex: Float,
+        ey: Float,
+        corner: Float = 0f,
+    ) {
+        val cfg = MaskSettings(
+            style = style,
+            shape = shape,
+            centerColorSource = source,
+            expandX = ex,
+            expandY = ey,
+            cornerRadius = corner,
+        )
         for (case in cases) {
             val mask = MaskPainter.maskFor(case.face, cfg)
-            val label = "$style/$shape/$source expand $ex x $ey, ${case.name}"
+            val label = "$style/$shape/$source expand $ex x $ey corner $corner, ${case.name}"
             val reaches = when (case.edge) {
                 "top" -> mask.cy - mask.ry < 0f
                 "bottom" -> mask.cy + mask.ry > h
@@ -116,6 +130,23 @@ class EdgeLeakTest {
             for (shape in MaskShape.entries) {
                 for (source in CenterColorSource.entries) {
                     run(style, shape, source, 2.0f, 2.2f)
+                }
+            }
+        }
+    }
+
+    /** Rectangles with rounded corners (0.1.3), 0.25 and 1 of the shorter half-side, at both expansions above. */
+    @Test
+    fun noEdgePixelInsideARoundedRectangleSurvives() {
+        for (style in listOf(MaskStyle.SMOOTH_FILL, MaskStyle.GRADIENT_OVAL, MaskStyle.SOLID)) {
+            for (source in CenterColorSource.entries) {
+                for (corner in listOf(0.25f, 1f)) {
+                    for ((ex, ey) in listOf(
+                        MaskSettings.DEFAULT_EXPAND_X to MaskSettings.DEFAULT_EXPAND_Y,
+                        2.0f to 2.2f,
+                    )) {
+                        run(style, MaskShape.RECTANGLE, source, ex, ey, corner)
+                    }
                 }
             }
         }

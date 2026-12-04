@@ -44,20 +44,34 @@ internal class FillContext(
         return (area.coverage[(slot - 1) * TILE + (y and TILE_MASK)] ushr (x and TILE_MASK)) and 1L != 0L
     }
 
+    /** Floats stored per mask ([AreaLayout.maskFloats]). */
+    private val stride = area.layout.maskFloats
+
     /** Mask [i]'s stored values (see [MaskEngine]). */
-    fun cx(i: Int) = area.maskFloats[i * AreaLayout.MASK_FLOATS]
+    fun cx(i: Int) = area.maskFloats[i * stride]
 
-    fun cy(i: Int) = area.maskFloats[i * AreaLayout.MASK_FLOATS + 1]
+    fun cy(i: Int) = area.maskFloats[i * stride + 1]
 
-    fun rx(i: Int) = area.maskFloats[i * AreaLayout.MASK_FLOATS + 2]
+    fun rx(i: Int) = area.maskFloats[i * stride + 2]
 
-    fun ry(i: Int) = area.maskFloats[i * AreaLayout.MASK_FLOATS + 3]
+    fun ry(i: Int) = area.maskFloats[i * stride + 3]
 
-    fun feather(i: Int) = area.maskFloats[i * AreaLayout.MASK_FLOATS + 4]
+    fun feather(i: Int) = area.maskFloats[i * stride + 4]
 
-    fun ring(i: Int) = area.maskFloats[i * AreaLayout.MASK_FLOATS + 5]
+    fun ring(i: Int) = area.maskFloats[i * stride + 5]
 
     fun ellipse(i: Int) = area.maskFlags[i].toInt() and FLAG_ELLIPSE != 0
+
+    /** True when mask [i] is a rectangle with rounded corners. */
+    fun rounded(i: Int) = area.maskFlags[i].toInt() and FLAG_ROUNDED != 0
+
+    /** Mask [i]'s corner radius in pixels (0 without rounded corners). */
+    fun corner(i: Int) = if (rounded(i)) area.maskFloats[i * stride + 6] else 0f
+
+    /** Mask [i]'s corner radius in units of its radius rx / ry ([cornerRatio]; 0 without rounded corners). */
+    fun rhoX(i: Int) = cornerRatio(ellipse(i), corner(i), rx(i))
+
+    fun rhoY(i: Int) = cornerRatio(ellipse(i), corner(i), ry(i))
 
     /** Rectangle value [k] of mask [i]: 0-3 write, 4-7 read, 8-11 opaque (left, top, right, bottom). */
     fun rect(i: Int, k: Int) = area.maskInts[i * AreaLayout.MASK_INTS + k]
@@ -68,6 +82,7 @@ internal class FillContext(
         const val TILE_MASK = TILE - 1
         const val FLAG_ELLIPSE = 1
         const val FLAG_ACTIVE = 2
+        const val FLAG_ROUNDED = 4
         const val WRITE = 0
         const val READ = 4
         const val OPAQUE = 8
@@ -108,6 +123,8 @@ internal class GradientOvalFill(private val c: FillContext) {
     private var rx = 0f
     private var ry = 0f
     private var ellipse = true
+    private var rhoX = 0f
+    private var rhoY = 0f
     private var writeLeft = 0
     private var writeTop = 0
     private var k = 1
@@ -133,6 +150,8 @@ internal class GradientOvalFill(private val c: FillContext) {
         rx = c.rx(i)
         ry = c.ry(i)
         ellipse = c.ellipse(i)
+        rhoX = c.rhoX(i)
+        rhoY = c.rhoY(i)
         writeLeft = c.rect(i, FillContext.WRITE)
         writeTop = c.rect(i, FillContext.WRITE + 1)
         val readL = c.rect(i, FillContext.READ)
@@ -255,7 +274,7 @@ internal class GradientOvalFill(private val c: FillContext) {
                 while (x < x0 + len) {
                     work.add(1)
                     val dx = (x + 0.5f - cx) / rx
-                    val r = if (ellipse) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+                    val r = shapeRadius(dx, dy, ellipse, rhoX, rhoY)
                     val p = row[x - x0]
                     // Pixels with alpha 0 are not sampled: their colour is hidden in the photo.
                     if (r > 1f && r <= ringOuter && p ushr 24 != 0 && !c.covered(x, y)) {
@@ -430,7 +449,7 @@ internal class GradientOvalFill(private val c: FillContext) {
         val a = c.area
         val dy = (writeTop + gy * k + 0.5f - cy) / ry
         val dx = (writeLeft + gx * k + 0.5f - cx) / rx
-        val r = if (ellipse) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+        val r = shapeRadius(dx, dy, ellipse, rhoX, rhoY)
         if (r <= r0) return centre
         val n = bins
         val u = (fastAtan2(dy, dx) + PI_F) * uScale - 0.5f
@@ -617,6 +636,8 @@ internal class SmoothFill(private val c: FillContext) {
         val rx = c.rx(i)
         val ry = c.ry(i)
         val ellipse = c.ellipse(i)
+        val rhoX = c.rhoX(i)
+        val rhoY = c.rhoY(i)
         readLeft = c.rect(i, FillContext.READ)
         readTop = c.rect(i, FillContext.READ + 1)
         val rw = c.rect(i, FillContext.READ + 2) - readLeft
@@ -655,7 +676,7 @@ internal class SmoothFill(private val c: FillContext) {
                     work.add(1)
                     val px = readLeft + x
                     val dx = (px + 0.5f - cx) / rx
-                    val r = if (ellipse) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+                    val r = shapeRadius(dx, dy, ellipse, rhoX, rhoY)
                     val p = row[x - x0]
                     // Pixels with alpha 0 are not sampled: their colour is hidden in the photo.
                     if (r > bandOuter && p ushr 24 != 0 && !c.covered(px, py)) {

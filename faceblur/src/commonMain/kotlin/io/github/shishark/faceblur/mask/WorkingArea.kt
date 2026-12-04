@@ -34,6 +34,8 @@ internal class AreaLayout(
     /** SMOOTH_FILL: the largest base grid and the largest sum over all pyramid levels (0 for other styles). */
     val maxBaseCells: Int,
     val maxLevelCells: Int,
+    /** Floats stored per mask: [MASK_FLOATS], or [MASK_FLOATS_ROUNDED] when a mask of the plan has rounded corners. */
+    val maskFloats: Int = MASK_FLOATS,
 ) {
     val shadowSlots: Int get() = fullSlots + rightSlots + bottomSlots + cornerSlots
 
@@ -41,6 +43,7 @@ internal class AreaLayout(
     val bytes: Long =
         sizeOf(
             masks.toLong(),
+            maskFloats.toLong(),
             tilesX.toLong() * tilesY,
             slotCounts(),
             lastWidth.toLong(),
@@ -68,6 +71,9 @@ internal class AreaLayout(
 
         /** Floats stored per mask: centre, radii, feather and ring width in normalised units. */
         const val MASK_FLOATS: Int = 6
+
+        /** ... plus the corner radius in pixels, when a mask of the plan has rounded corners (0.1.3). */
+        const val MASK_FLOATS_ROUNDED: Int = 7
 
         /** Ints stored per mask: write, read and opaque rectangle (left, top, right, bottom each). */
         const val MASK_INTS: Int = 12
@@ -110,6 +116,7 @@ internal class AreaLayout(
          */
         fun sizeOf(
             masks: Long,
+            floatsPerMask: Long,
             tiles: Long,
             slots: SlotCounts,
             lastWidth: Long,
@@ -118,7 +125,7 @@ internal class AreaLayout(
             scratch: Long,
         ): Long {
             val tile = MaskStageLimits.TILE.toLong()
-            var b = array(checkedMul(masks, MASK_FLOATS.toLong()), 4L)
+            var b = array(checkedMul(masks, floatsPerMask), 4L)
             b = checkedAdd(b, array(checkedMul(masks, MASK_INTS.toLong()), 4L))
             b = checkedAdd(b, array(masks, 1L))
             // Tile tables of the shadow and of the coverage map.
@@ -188,7 +195,7 @@ internal class WorkingArea(val layout: AreaLayout, tables: TileTables) {
     lateinit var maskFloats: FloatArray
     lateinit var maskInts: IntArray
 
-    /** Bit 0: ellipse; bit 1: the write rectangle is not empty. */
+    /** Bit 0: ellipse; bit 1: the write rectangle is not empty; bit 2: rounded corners. */
     lateinit var maskFlags: ByteArray
     val shadowTable: IntArray = tables.shadow
     val coverageTable: IntArray = tables.coverage
@@ -251,7 +258,7 @@ internal class WorkingArea(val layout: AreaLayout, tables: TileTables) {
     fun allocateAndTouch(a: StageAllocator) {
         val l = layout
         val tile = MaskStageLimits.TILE
-        maskFloats = a.floats(l.masks * AreaLayout.MASK_FLOATS)
+        maskFloats = a.floats(l.masks * l.maskFloats)
         maskInts = a.ints(l.masks * AreaLayout.MASK_INTS)
         maskFlags = a.bytes(l.masks)
         val slots = l.shadowSlots

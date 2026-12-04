@@ -109,9 +109,10 @@ public struct MaskingConfiguration: Sendable, Hashable {
     public let expandY: Float                           // default 1.8, range 1.2 ... 3.0 (1.8 ... 3.0 until 0.1.3)
     public let feather: Float                           // default 0.10, range 0 ... 0.5 (outward only)
     public let color: MaskColor                         // default .neutralGray
+    public let cornerRadius: Float                      // default 0, range 0 ... 1 (since 0.1.3; .rectangle only)
     public init(style: MaskStyle = .gradientOval, shape: MaskShape = .ellipse,
                 expandX: Float = 1.6, expandY: Float = 1.8, feather: Float = 0.10,
-                color: MaskColor = .neutralGray) throws(FaceMaskError)
+                color: MaskColor = .neutralGray, cornerRadius: Float = 0) throws(FaceMaskError)
 }
 
 public struct FaceMaskerConfiguration: Sendable, Hashable {
@@ -539,12 +540,12 @@ public enum FaceMaskError: Error, Sendable, Hashable, CustomStringConvertible {
 | `PixelScaling(divisor, mean: FloatArray, std: FloatArray)` | `PixelScaling(divisor:mean:std:)` with `[Float]` | value semantics |
 | `RowLayout`, `BoxFormat`, `CoordinateSpace`, `ColorOrder`, `TensorLayout`, `MaskOrigin` | enums, lower-camel-case cases | `INPUT_PIXELS` → `.inputPixels`, `CXCYWH` → `.cxcywh` |
 | `FaceMaskerConfig(masking, onnxThreads)` | `FaceMaskerConfiguration(masking:onnxThreads:)` | |
-| `MaskingConfig(style, shape, expandX, expandY, feather, color: Int)` | `MaskingConfiguration(style:shape:expandX:expandY:feather:color:)` | `MaskColor` → `0xFF000000 or (r shl 16) or (g shl 8) or b` |
+| `MaskingConfig(style, shape, expandX, expandY, feather, color: Int, cornerRadius)` (0.1.3 constructor) | `MaskingConfiguration(style:shape:expandX:expandY:feather:color:cornerRadius:)` (`cornerRadius` defaulted to 0, last) | `MaskColor` → `0xFF000000 or (r shl 16) or (g shl 8) or b` |
 | `MaskStyle.GRADIENT_OVAL`, `SMOOTH_FILL`, `SOLID` | `.gradientOval`, `.smoothFill`, `.solid` | no other case, ever, without the owner's approval |
 | `MaskShape.ELLIPSE`, `RECTANGLE` | `.ellipse`, `.rectangle` | |
 | `FileOptions(...)`, `OutputFormat.Jpeg(quality)`, `MetadataPolicy.StripAll`, `.KeepAllowlist(gps, dateTime, camera)` | `FileOptions`, `.jpeg(quality:)`, `.stripAll`, `.keepAllowlist(gps:dateTime:camera:)` | |
 | `OutputTarget.NewFile(path, replaceExisting)`, `.OverwriteSource` | `.newFile(URL, replaceExisting:)`, `.overwriteSource` | `OutputTarget.PlatformTarget` has no Swift form (Android only) |
-| `FaceBox`, `Mask` (`fromFace`, `manual`, `exact`), `MaskPlan` (`withMasks`), `UprightBox.fromRaw` | structs and static functions of the same names | Kotlin computes `Mask` geometry and `UprightBox`; one implementation of the rules |
+| `FaceBox`, `Mask` (`fromFace`, `manual`, `exact` with and without `cornerRadius`; `Mask.cornerRadius`), `MaskPlan` (`withMasks`), `UprightBox.fromRaw` | structs and static functions of the same names | Kotlin computes `Mask` geometry and `UprightBox`; one implementation of the rules |
 | `Detection` (`toMaskPlan`), `MaskResult`, `FileResult`, `Timings`, `ExpectedFace`, `ProfileCheckResult`, `ModelInfo`, `TensorInfo`, `MaskerModelInfo` | structs of the same names | `Long` → `Int64` for sizes and versions, `Int` elsewhere |
 | `FaceMaskException.*` (19) | `FaceMaskError` (19 cases) | decision 5 |
 | `CancellationToken` | Swift `Task` cancellation | implemented inside the facade |

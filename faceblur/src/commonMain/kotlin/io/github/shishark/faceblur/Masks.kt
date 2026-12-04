@@ -29,6 +29,9 @@ public enum class MaskOrigin {
  * One opaque mask in pixel coordinates of the image it is written on (top-left origin): the final geometry, not the
  * face box. Every mask is fully opaque inside and gets an outward soft edge from the [MaskingConfig] it is applied
  * with. Create masks with [fromFace], [manual] or [exact]; values are validated on creation.
+ *
+ * A [MaskShape.RECTANGLE] mask can have rounded corners ([cornerRadius], since 0.1.3); they are part of the geometry
+ * and stay with the mask whatever [MaskingConfig] the plan is applied with.
  */
 public class Mask private constructor(
     /** Outline of the mask. */
@@ -43,8 +46,15 @@ public class Mask private constructor(
     public val radiusY: Float,
     /** Detected or manual. */
     public val origin: MaskOrigin,
+    /**
+     * Corner radius in pixels of a [MaskShape.RECTANGLE] mask: 0 (square corners, also always for
+     * [MaskShape.ELLIPSE]) to min([radiusX], [radiusY]). For [fromFace] and [manual] it is
+     * [MaskingConfig.cornerRadius] × the shorter radius, reduced where needed so that the corner never cuts into the
+     * box. Since 0.1.3.
+     */
+    public val cornerRadius: Float,
 ) {
-    internal fun toGeometry(): MaskGeometry = MaskGeometry(centerX, centerY, radiusX, radiusY, shape)
+    internal fun toGeometry(): MaskGeometry = MaskGeometry(centerX, centerY, radiusX, radiusY, shape, cornerRadius)
 
     /** True when [other] is a [Mask] with the same geometry and origin. */
     override fun equals(other: Any?): Boolean = other is Mask &&
@@ -53,11 +63,14 @@ public class Mask private constructor(
         centerX.toBits() == other.centerX.toBits() &&
         centerY.toBits() == other.centerY.toBits() &&
         radiusX.toBits() == other.radiusX.toBits() &&
-        radiusY.toBits() == other.radiusY.toBits()
+        radiusY.toBits() == other.radiusY.toBits() &&
+        cornerRadius.toBits() == other.cornerRadius.toBits()
 
-    /** Hash code consistent with [equals]. */
-    override fun hashCode(): Int =
-        listOf(shape, origin, centerX.toBits(), centerY.toBits(), radiusX.toBits(), radiusY.toBits()).hashCode()
+    /** Hash code consistent with [equals] (the 0.1.2 value when [cornerRadius] is 0). */
+    override fun hashCode(): Int {
+        val h = listOf(shape, origin, centerX.toBits(), centerY.toBits(), radiusX.toBits(), radiusY.toBits()).hashCode()
+        return if (cornerRadius.toBits() == 0) h else 31 * h + cornerRadius.toBits()
+    }
 
     /** Debug text with the shape and origin only; coordinates are not printed (logs must not carry them). */
     override fun toString(): String = "Mask(shape=$shape, origin=$origin)"
@@ -69,7 +82,9 @@ public class Mask private constructor(
 
         /**
          * The mask for a detected face: the box expanded by [MaskingConfig.expandX] and [MaskingConfig.expandY] and
-         * moved up by 0.08 × the box height (the measured geometry), with the config's shape.
+         * moved up by 0.08 × the box height (the measured geometry), with the config's shape. A
+         * [MaskShape.RECTANGLE] gets the config's [MaskingConfig.cornerRadius], reduced where needed so that the
+         * corner never cuts into the box.
          *
          * @throws FaceMaskException.InvalidConfiguration (`box`) when the box has no width or height.
          */
@@ -111,7 +126,7 @@ public class Mask private constructor(
 
         /**
          * A mask with exactly this geometry (no expansion): centre and radii in pixels, finite, radii greater than 0,
-         * every value at most 4,194,304 px in size.
+         * every value at most 4,194,304 px in size. Square corners ([cornerRadius] 0).
          *
          * @throws FaceMaskException.InvalidConfiguration naming the rejected value.
          */
@@ -122,7 +137,36 @@ public class Mask private constructor(
             requireCoordinate("centerY", centerY)
             requireRadius("radiusX", radiusX)
             requireRadius("radiusY", radiusY)
-            return Mask(shape, centerX, centerY, radiusX, radiusY, MaskOrigin.MANUAL)
+            return Mask(shape, centerX, centerY, radiusX, radiusY, MaskOrigin.MANUAL, 0f)
+        }
+
+        /**
+         * A mask with exactly this geometry (no expansion) and a [cornerRadius] in pixels, 0 to min([radiusX],
+         * [radiusY]); exact means as given, without the reduction that [fromFace] and [manual] apply. Centre and radii
+         * as in the other [exact]. For [MaskShape.ELLIPSE] the corner radius is checked and then ignored (the mask's
+         * [Mask.cornerRadius] is 0). Since 0.1.3.
+         *
+         * @throws FaceMaskException.InvalidConfiguration naming the rejected value.
+         */
+        @JvmStatic
+        @Throws(FaceMaskException::class)
+        public fun exact(
+            shape: MaskShape,
+            centerX: Float,
+            centerY: Float,
+            radiusX: Float,
+            radiusY: Float,
+            cornerRadius: Float,
+        ): Mask {
+            requireCoordinate("centerX", centerX)
+            requireCoordinate("centerY", centerY)
+            requireRadius("radiusX", radiusX)
+            requireRadius("radiusY", radiusY)
+            if (!(cornerRadius >= 0f && cornerRadius <= min(radiusX, radiusY))) {
+                throw FaceMaskException.InvalidConfiguration("cornerRadius", "0..min(radiusX, radiusY)")
+            }
+            val corner = if (shape == MaskShape.RECTANGLE) cornerRadius else 0f
+            return Mask(shape, centerX, centerY, radiusX, radiusY, MaskOrigin.MANUAL, corner)
         }
 
         private fun requireCoordinate(name: String, v: Float) {
@@ -155,7 +199,7 @@ public class Mask private constructor(
                 rx > 0f && ry > 0f && rx <= MAX_COORDINATE && ry <= MAX_COORDINATE &&
                     cx in -MAX_COORDINATE..MAX_COORDINATE && cy in -MAX_COORDINATE..MAX_COORDINATE
             if (!ok) throw FaceMaskException.InvalidConfiguration("box", "a box whose mask is finite and in range")
-            return Mask(MaskShape.RECTANGLE, cx, cy, rx, ry, MaskOrigin.DETECTED)
+            return Mask(MaskShape.RECTANGLE, cx, cy, rx, ry, MaskOrigin.DETECTED, 0f)
         }
 
         /**
@@ -207,7 +251,7 @@ public class Mask private constructor(
                 g.rx > 0f && g.ry > 0f && g.rx <= MAX_COORDINATE && g.ry <= MAX_COORDINATE &&
                     g.cx in -MAX_COORDINATE..MAX_COORDINATE && g.cy in -MAX_COORDINATE..MAX_COORDINATE
             if (!ok) throw FaceMaskException.InvalidConfiguration(parameter, "a box whose mask is finite and in range")
-            return Mask(g.shape, g.cx, g.cy, g.rx, g.ry, origin)
+            return Mask(g.shape, g.cx, g.cy, g.rx, g.ry, origin, g.corner)
         }
     }
 }

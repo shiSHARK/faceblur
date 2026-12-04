@@ -21,6 +21,11 @@ Related guides: [Providing your model](providing-your-model.md), [Score threshol
   the corners of the detected face box uncovered; a `.rectangle` covers the whole box. Lower the expansion only after
   checking your photos with faceblur-eval; `DetectorProfile.minMaskExpandX`/`minMaskExpandY` must be lowered as well,
   because detected faces get the larger of the two (also in `toMaskPlan(masking:)` with another masking).
+- A `.rectangle` mask can have rounded corners: `MaskingConfiguration(shape: .rectangle, cornerRadius: 0.3)`, 0 to 1 of
+  the mask's shorter half-side (default 0, square corners). FaceBlur reduces the radius of a mask where needed so that
+  the corner never cuts into the detected face box; the mask never covers less than an `.ellipse` with the same
+  expansion. It is ignored for `.ellipse`. `Mask.exact(..., cornerRadius:)` takes a corner radius in pixels, used as
+  given.
 - File mode writes a new JPEG built from the masked pixels, without the source's metadata, unless you opt in to keep
   some (`FileOptions.metadata`, `MetadataPolicy.keepAllowlist`; each group keeps personal data in the output and works
   against data minimisation). In-memory mode changes pixels only; the encoder you use decides what a file contains.

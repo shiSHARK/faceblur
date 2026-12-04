@@ -444,7 +444,7 @@ In-memory callers follow the same rule: scale to no less than 3,500 px before Fa
 | Tile side / overlap / tile everything above | model input size / 0.25 per axis / 0 px (always tile) | internal (not exposed) |
 | Global pass | ≤ model input | internal |
 | Cross-pass NMS / in-pass NMS / containment merge | 0.4 / 0.3 (skipped only for NMS inside the model graph) / 0.7; caps raise an error, never truncate | internal (not exposed) |
-| Mask | ellipse, ×1.6 width, ×1.8 height (or the profile's larger minimum), outward feather 0.10 | `MaskingConfig` (shape, expandX/Y, feather) |
+| Mask | ellipse, ×1.6 width, ×1.8 height (or the profile's larger minimum), outward feather 0.10 | `MaskingConfig` (shape, expandX/Y, feather, cornerRadius of a rectangle) |
 | Mask centre shift | up 0.08 × box height | internal (not exposed) |
 | Mask style | `GRADIENT_OVAL` (also `SMOOTH_FILL`, `SOLID`); opaque core = exactly the measured ellipse, alpha 255 inside, soft edge blended outward (colour and alpha); no blur, pixelation or other non-opaque style, ever | `MaskingConfig.style` |
 | Fill colour (SOLID, GRADIENT_OVAL centre) | 0xFF7F7F7F (opaque only) | `MaskingConfig.color` |

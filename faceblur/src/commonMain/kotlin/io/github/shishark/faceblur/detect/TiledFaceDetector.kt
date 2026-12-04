@@ -107,6 +107,7 @@ internal class TiledFaceDetector(
                     config.maxMergeWork,
                     config.maxMasks,
                     config.drawAllParts,
+                    config.drawConditionalParts,
                     checkCancelled,
                 )
             }
@@ -121,7 +122,7 @@ internal class TiledFaceDetector(
         }
         val parts = merged.allParts.mapNotNull { p ->
             val r = p.rect.clampTo(w.toFloat(), h.toFloat())
-            if (newIndex[p.face] < 0 || r.isEmpty) null else MergedPart(newIndex[p.face], r, p.covered)
+            if (newIndex[p.face] < 0 || r.isEmpty) null else MergedPart(newIndex[p.face], r, p.covered, p.conditional)
         }
         val covers = merged.covers.mapNotNullTo(HashSet()) { newIndex[it].takeIf { f -> f >= 0 } }
         return DetectionOutcome(
@@ -135,6 +136,7 @@ internal class TiledFaceDetector(
             engine.nmsWork,
             skipped,
             merged.omittedCoveredParts,
+            merged.omittedConditionalParts,
         )
     }
 

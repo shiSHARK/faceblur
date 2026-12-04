@@ -397,6 +397,8 @@ final class io.github.shishark.faceblur/Mask { // io.github.shishark.faceblur/Ma
         final fun <get-centerX>(): kotlin/Float // io.github.shishark.faceblur/Mask.centerX.<get-centerX>|<get-centerX>(){}[0]
     final val centerY // io.github.shishark.faceblur/Mask.centerY|{}centerY[0]
         final fun <get-centerY>(): kotlin/Float // io.github.shishark.faceblur/Mask.centerY.<get-centerY>|<get-centerY>(){}[0]
+    final val cornerRadius // io.github.shishark.faceblur/Mask.cornerRadius|{}cornerRadius[0]
+        final fun <get-cornerRadius>(): kotlin/Float // io.github.shishark.faceblur/Mask.cornerRadius.<get-cornerRadius>|<get-cornerRadius>(){}[0]
     final val origin // io.github.shishark.faceblur/Mask.origin|{}origin[0]
         final fun <get-origin>(): io.github.shishark.faceblur/MaskOrigin // io.github.shishark.faceblur/Mask.origin.<get-origin>|<get-origin>(){}[0]
     final val radiusX // io.github.shishark.faceblur/Mask.radiusX|{}radiusX[0]
@@ -412,6 +414,7 @@ final class io.github.shishark.faceblur/Mask { // io.github.shishark.faceblur/Ma
 
     final object Companion { // io.github.shishark.faceblur/Mask.Companion|null[0]
         final fun exact(io.github.shishark.faceblur/MaskShape, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float): io.github.shishark.faceblur/Mask // io.github.shishark.faceblur/Mask.Companion.exact|exact(io.github.shishark.faceblur.MaskShape;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
+        final fun exact(io.github.shishark.faceblur/MaskShape, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float): io.github.shishark.faceblur/Mask // io.github.shishark.faceblur/Mask.Companion.exact|exact(io.github.shishark.faceblur.MaskShape;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
         final fun fromFace(io.github.shishark.faceblur/FaceBox, io.github.shishark.faceblur/MaskingConfig = ...): io.github.shishark.faceblur/Mask // io.github.shishark.faceblur/Mask.Companion.fromFace|fromFace(io.github.shishark.faceblur.FaceBox;io.github.shishark.faceblur.MaskingConfig){}[0]
         final fun manual(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, io.github.shishark.faceblur/MaskingConfig = ...): io.github.shishark.faceblur/Mask // io.github.shishark.faceblur/Mask.Companion.manual|manual(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;io.github.shishark.faceblur.MaskingConfig){}[0]
     }
@@ -473,9 +476,12 @@ final class io.github.shishark.faceblur/MaskerModelInfo { // io.github.shishark.
 
 final class io.github.shishark.faceblur/MaskingConfig { // io.github.shishark.faceblur/MaskingConfig|null[0]
     constructor <init>(io.github.shishark.faceblur/MaskStyle = ..., io.github.shishark.faceblur/MaskShape = ..., kotlin/Float = ..., kotlin/Float = ..., kotlin/Float = ..., kotlin/Int = ...) // io.github.shishark.faceblur/MaskingConfig.<init>|<init>(io.github.shishark.faceblur.MaskStyle;io.github.shishark.faceblur.MaskShape;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Int){}[0]
+    constructor <init>(io.github.shishark.faceblur/MaskStyle = ..., io.github.shishark.faceblur/MaskShape = ..., kotlin/Float = ..., kotlin/Float = ..., kotlin/Float = ..., kotlin/Int = ..., kotlin/Float) // io.github.shishark.faceblur/MaskingConfig.<init>|<init>(io.github.shishark.faceblur.MaskStyle;io.github.shishark.faceblur.MaskShape;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Int;kotlin.Float){}[0]
 
     final val color // io.github.shishark.faceblur/MaskingConfig.color|{}color[0]
         final fun <get-color>(): kotlin/Int // io.github.shishark.faceblur/MaskingConfig.color.<get-color>|<get-color>(){}[0]
+    final val cornerRadius // io.github.shishark.faceblur/MaskingConfig.cornerRadius|{}cornerRadius[0]
+        final fun <get-cornerRadius>(): kotlin/Float // io.github.shishark.faceblur/MaskingConfig.cornerRadius.<get-cornerRadius>|<get-cornerRadius>(){}[0]
     final val expandX // io.github.shishark.faceblur/MaskingConfig.expandX|{}expandX[0]
         final fun <get-expandX>(): kotlin/Float // io.github.shishark.faceblur/MaskingConfig.expandX.<get-expandX>|<get-expandX>(){}[0]
     final val expandY // io.github.shishark.faceblur/MaskingConfig.expandY|{}expandY[0]
@@ -496,6 +502,7 @@ final class io.github.shishark.faceblur/MaskingConfig { // io.github.shishark.fa
 
         final fun build(): io.github.shishark.faceblur/MaskingConfig // io.github.shishark.faceblur/MaskingConfig.Builder.build|build(){}[0]
         final fun color(kotlin/Int): io.github.shishark.faceblur/MaskingConfig.Builder // io.github.shishark.faceblur/MaskingConfig.Builder.color|color(kotlin.Int){}[0]
+        final fun cornerRadius(kotlin/Float): io.github.shishark.faceblur/MaskingConfig.Builder // io.github.shishark.faceblur/MaskingConfig.Builder.cornerRadius|cornerRadius(kotlin.Float){}[0]
         final fun expandX(kotlin/Float): io.github.shishark.faceblur/MaskingConfig.Builder // io.github.shishark.faceblur/MaskingConfig.Builder.expandX|expandX(kotlin.Float){}[0]
         final fun expandY(kotlin/Float): io.github.shishark.faceblur/MaskingConfig.Builder // io.github.shishark.faceblur/MaskingConfig.Builder.expandY|expandY(kotlin.Float){}[0]
         final fun feather(kotlin/Float): io.github.shishark.faceblur/MaskingConfig.Builder // io.github.shishark.faceblur/MaskingConfig.Builder.feather|feather(kotlin.Float){}[0]

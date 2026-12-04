@@ -127,6 +127,11 @@ internal data class DetectionSettings(
      * part mask is drawn: covered parts then count against [maxMasks] ([Nms.merge]).
      */
     val drawAllParts: Boolean = false,
+    /**
+     * True when the masks are RECTANGLEs with rounded corners (0.1.3): the conditional covered parts
+     * ([MergedPart.conditional]) are drawn, so they count against [maxMasks] ([Nms.merge]).
+     */
+    val drawConditionalParts: Boolean = false,
     /** In-pass NMS work bound per photo ([Limits.MAX_NMS_PAIR_CHECKS_PER_PHOTO]); lowered only by tests. */
     val maxNmsWork: Long = Limits.MAX_NMS_PAIR_CHECKS_PER_PHOTO,
 ) {
@@ -249,4 +254,6 @@ internal data class DetectionOutcome(
     val tilePassesSkipped: Boolean = false,
     /** Covered parts the merge did not keep ([MergeResult.omittedCoveredParts]). */
     val omittedCoveredParts: Int = 0,
+    /** Of those, the conditional ones ([MergeResult.omittedConditionalParts]). */
+    val omittedConditionalParts: Int = 0,
 )

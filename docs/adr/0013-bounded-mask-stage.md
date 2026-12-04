@@ -93,7 +93,8 @@ Why the cover holds every drawn mask of the face:
 - **Raised radius.** The radius becomes 1 px around the state's own centre. That centre lies inside the final box
   horizontally, and between T and B vertically (the shifted centre of a sub-box of height h lies at least
   (½ − s)·h below its top). So the drawn span lies within 1 px of the box: inside the second term.
-- An ellipse lies inside its own bounding rectangle, so both shapes are covered.
+- An ellipse lies inside its own bounding rectangle, and so does a rectangle with rounded corners (0.1.3), so every
+  shape is covered.
 - **Evidence (MEASURED on synthetic geometry, float32 replica of the drawing path including the raise):** 0 pixels
   outside the cover in about 140,000 random box/sub-box cases (boxes from 0.02 px, coordinates up to 65,000 px, shared
   or inward edges, both shapes, independent x and y expansions) and about 6,100 growth-chain cases (33-60 steps,
@@ -174,6 +175,50 @@ There are two limits, and both fail closed:
   `MAX_MASK_AREA_FACTOR` to 32. It is a generous technical limit; exceeding it fails safely. The guides give the
   worst-case rule (memory and mask limit) but state no masking times; slower phones take longer. Run masking off the main
   thread and offer cancellation.
+
+### 1a. Rounded corners of RECTANGLE masks (0.1.3)
+
+`MaskingConfig.cornerRadius` c (0 to 1) rounds the corners of a RECTANGLE mask with half-sides a = rx, b = ry. The
+proof notes:
+
+- **Containment of the ellipse.** A rounded rectangle with corner radius r <= min(a, b) contains the ellipse with the
+  same radii. The rounded rectangles of one rectangle are its openings by discs of radius r, which shrink as r grows, so
+  r = min(a, b) is the worst case; say a <= b, r = a. A point (x, y) of the ellipse with y >= b - a lies in the
+  rounded end when x² + (y − (b − a))² <= a². With x² <= a²(1 − y²/b²) this follows from
+  (y − b + a)² <= a²y²/b², i.e. y − b + a <= a·y/b, i.e. y·(1 − a/b) <= b − a, true for y <= b. So a RECTANGLE
+  never covers less than an ELLIPSE with the same expansion, for any c.
+- **The cap.** For a detected or manual box the corner radius is r = min(c·min(a, b), rMax). With dx and dy the
+  smallest margins of the box inside the mask's rectangle per axis (with the fixed shift of 0.08 × height, a lower box
+  corner binds vertically), the corner arc passes outside the box corner when (r − dx)² + (r − dy)² <= r², which holds
+  for every r <= dx + dy + √(2·dx·dy) (for r below the lower root the corner is in the straight part, since that root
+  is at most max(dx, dy)). The margins are taken from the float geometry as drawn, in double precision, less 0.05 px
+  plus 10⁻⁴ of the larger radius (as the part test), and rMax is rounded down to a float. A margin at or below 0 gives
+  square corners. At the default expansion the cap does not bind for a square box; at 1.2 × 1.2 it limits r to about
+  0.18 of the box side. `Mask.exact` takes r in pixels as given (0 to min(rx, ry), no cap). Tests: every pixel centre
+  of random boxes inside the opaque mask for expansions 1.2 to 3 and c in [0, 1], and a negative control without the
+  cap at 1.2 × 1.2 and c = 1.
+- **Part masks.** The part test (`PartCover`) proves a part's ELLIPSE inside the face's ellipse at the default
+  expansion. For rounded rectangles the merge also tests whether the part's RECTANGLE lies inside the face's ellipse
+  at the default expansion (its four corners, with the same margins). In the face ellipse's unit frame the offset of
+  the part centre scales with 1 / expansion on each axis while the part's half-sides stay fixed, and the set of
+  offsets that keep the rectangle inside is convex and symmetric in each axis, so the answer holds for every larger
+  expansion. Then the chain rounded part ⊆ part rectangle ⊆ face ellipse ⊆ rounded face holds. A covered part that
+  fails this test is conditional: it is drawn at the default and above only when the masking is a RECTANGLE with
+  c > 0 (below the default every part is drawn anyway). Plans of 0.1.2 configurations are unchanged. An instance
+  whose masking has rounded corners counts its conditional parts against the mask limit in the merge
+  (`TOO_MANY_MASKS`) and keeps them even when the other covered parts are dropped; `toMaskPlan(masking)` with rounded
+  corners on a detection whose merge dropped conditional parts is refused (`InvalidConfiguration("masks")`), as a
+  smaller masking is.
+- **Cover.** The cover of a face above the growth cap stays a square rectangle; it contains the rounded masks of every
+  state, since each lies inside its own bounding rectangle.
+- **Renderer.** The normalised radius of a rounded rectangle is its gauge function: the scale λ at which the pixel
+  centre lies on the boundary of λ times the shape. λ <= 1 is the opaque core, and the outward feather and the
+  GRADIENT_OVAL gradient follow its scaled copies. Every place that decides "inside" (coverage map, composite, fills,
+  `MaskGeometry`) evaluates the same function with the same float inputs. Its float value is not proven monotone along
+  a row, so the coverage map and the composite test every pixel of a rounded mask on its own instead of searching row
+  spans; the result equals the per-pixel reference engine (equality tests at c = 0.25 and 1). The draw order uses the
+  drawn area 4ab − (4 − π)·r². A plan with a rounded mask stores one more float per mask (7 instead of 6; still at
+  most 128 bytes per mask); a plan without one is sized exactly as before.
 
 ### 3. Linear mask stage: no groups, a coverage map, and writing into a shadow
 

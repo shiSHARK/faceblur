@@ -92,7 +92,7 @@ class UnionMergeTest {
             false,
             masking,
             emptyList(),
-            out.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox(), it.covered) },
+            out.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox(), it.covered, it.conditional) },
             out.covers,
             tilePassesSkipped = out.tilePassesSkipped,
             minExpandX = 1.2f,
@@ -212,13 +212,18 @@ class UnionMergeTest {
             MaskingConfig(shape = MaskShape.ELLIPSE, expandX = 1.2f, expandY = 1.2f),
             MaskingConfig(shape = MaskShape.ELLIPSE, expandX = 1.6f, expandY = 1.2f),
             MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 1.2f, expandY = 2.0f),
+            // Rounded corners (0.1.3), at the default, the smallest and a large expansion.
+            MaskingConfig(shape = MaskShape.RECTANGLE, cornerRadius = 0.25f),
+            MaskingConfig(shape = MaskShape.RECTANGLE, cornerRadius = 1f),
+            MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 1.2f, expandY = 1.2f, cornerRadius = 1f),
+            MaskingConfig(shape = MaskShape.RECTANGLE, expandX = 3f, expandY = 3f, cornerRadius = 0.5f),
         )
 
     @Test
     fun everyPixelMaskedAtAHigherThresholdIsMaskedAtALowerOne() {
         for (case in cases) {
             for (masking in maskings) {
-                val what = "${case.name}, ${masking.shape} ${masking.expandX}/${masking.expandY}"
+                val what = "${case.name}, $masking"
                 val high = detection(case, case.t, masking)
                 val low = detection(case, case.tLow, masking)
                 assertEquals(1, low.faces.size, "$what: one face at the lower threshold")
@@ -432,13 +437,58 @@ class UnionMergeTest {
             val high = plan(listOf(part), masking)
             val low = plan(listOf(part, whole), masking)
             val below = !PartCover.holdsFor(masking.expandX, masking.expandY)
-            assertEquals(if (below) 2 else 1, low.size, "$masking: part drawn only below the default")
+            val rounded = masking.shape == MaskShape.RECTANGLE && masking.cornerRadius > 0f
+            val drawn = below || (rounded && m.allParts.single().conditional)
+            assertEquals(if (drawn) 2 else 1, low.size, "$masking: part drawn only below the default or when rounded")
             assertEquals(emptyList(), uncovered(square, high, low, library = true), "$masking (library)")
             assertEquals(emptyList(), uncovered(square, high, low, library = false), "$masking (oracle)")
         }
         // Negative control: at 1.2 × 1.2 the face's own ellipse alone loses pixels of the part's mask.
         val faceOnly = listOf(Mask.fromFace(m.faces.single().toFaceBox(), smallest))
         assertTrue(uncovered(square, plan(listOf(part), smallest), faceOnly, library = false).isNotEmpty())
+    }
+
+    /**
+     * Rounded corners (0.1.3): a part whose ELLIPSE lies inside the face's ellipse at the default (covered, not drawn
+     * in 0.1.2) but whose RECTANGLE does not ([PartCover.rectangleInside]) is conditional: drawn at the default for a
+     * rectangle with rounded corners, not for square corners or ellipses (0.1.2 plans unchanged). With corner 1 its
+     * rounded mask sticks out of the face's rounded mask, so without it the property fails (negative control).
+     */
+    @Test
+    fun aConditionalPartIsDrawnForRoundedCorners() {
+        val part = MergeCandidate(DetectedFace(r(100, 100, 180, 230), 0.9f), true)
+        val whole = MergeCandidate(DetectedFace(r(100, 100, 250, 250), 0.6f), false)
+        val m = Nms.mergeCandidates(listOf(part, whole), 0.4f, 0.7f)
+        val p = m.allParts.single()
+        assertTrue(p.covered, "covered at the default")
+        assertTrue(p.conditional, "its rectangle is not inside the face's ellipse")
+        assertFalse(PartCover.rectangleInside(m.faces.single().rect, p.rect))
+        val square = Case("conditional part", 400, 400, emptyList(), 0.8f, 0.5f, false)
+        val rounded = MaskingConfig(shape = MaskShape.RECTANGLE, cornerRadius = 1f)
+        for (masking in listOf(
+            MaskingConfig(),
+            MaskingConfig(shape = MaskShape.RECTANGLE),
+            MaskingConfig(cornerRadius = 1f),
+        )) {
+            assertEquals(1, plan(listOf(part, whole), masking).size, "$masking: as in 0.1.2")
+        }
+        for (masking in listOf(rounded, MaskingConfig(shape = MaskShape.RECTANGLE, cornerRadius = 0.25f))) {
+            val high = plan(listOf(part), masking)
+            val low = plan(listOf(part, whole), masking)
+            assertEquals(2, low.size, "$masking: the conditional part is drawn")
+            assertEquals(emptyList(), uncovered(square, high, low, library = true), "$masking (library)")
+            assertEquals(emptyList(), uncovered(square, high, low, library = false), "$masking (oracle)")
+        }
+        // Negative control: the face's rounded mask alone loses pixels of the part's rounded mask.
+        val faceOnly = listOf(Mask.fromFace(m.faces.single().toFaceBox(), rounded))
+        assertTrue(uncovered(square, plan(listOf(part), rounded), faceOnly, library = false).isNotEmpty())
+        assertTrue(uncovered(square, plan(listOf(part), rounded), faceOnly, library = true).isNotEmpty())
+        // A part whose rectangle is inside the face's ellipse stays undrawn also with rounded corners.
+        val inner = MergeCandidate(DetectedFace(r(150, 150, 200, 200), 0.9f), true)
+        val mi = Nms.mergeCandidates(listOf(inner, whole), 0.4f, 0.7f)
+        val pi = mi.allParts.single()
+        assertTrue(pi.covered && !pi.conditional)
+        assertEquals(1, plan(listOf(inner, whole), rounded).size)
     }
 
     private fun plan(candidates: List<MergeCandidate>, masking: MaskingConfig): List<Mask> {
@@ -456,6 +506,7 @@ class UnionMergeTest {
                     it.face,
                     FaceBox.create(it.rect.left, it.rect.top, it.rect.right, it.rect.bottom, 1f),
                     it.covered,
+                    it.conditional,
                 )
             },
             m.covers,
@@ -494,10 +545,31 @@ class UnionMergeTest {
                         // Independent oracle: pixel centre, double arithmetic, from the mask values only.
                         val dx = (x + 0.5 - m.centerX.toDouble()) / rx
                         val dy = (y + 0.5 - m.centerY.toDouble()) / ry
-                        if (m.shape == MaskShape.ELLIPSE) dx * dx + dy * dy <= 1.0 else max(abs(dx), abs(dy)) <= 1.0
+                        when {
+                            m.shape == MaskShape.ELLIPSE -> dx * dx + dy * dy <= 1.0
+
+                            m.cornerRadius > 0f -> insideRounded(
+                                abs(dx) * rx,
+                                abs(dy) * ry,
+                                rx,
+                                ry,
+                                m.cornerRadius.toDouble(),
+                            )
+
+                            else -> max(abs(dx), abs(dy)) <= 1.0
+                        }
                     }
                 if (inside) f(x, y)
             }
         }
+    }
+
+    /** Oracle: the point (ax, ay) >= 0 from the centre is inside the rectangle of half-sides a, b with corner radius c. */
+    private fun insideRounded(ax: Double, ay: Double, a: Double, b: Double, c: Double): Boolean {
+        if (ax > a || ay > b) return false
+        if (ax <= a - c || ay <= b - c) return true
+        val u = ax - (a - c)
+        val v = ay - (b - c)
+        return u * u + v * v <= c * c
     }
 }

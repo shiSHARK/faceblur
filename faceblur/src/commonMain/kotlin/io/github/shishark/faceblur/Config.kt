@@ -26,37 +26,78 @@ public interface CancellationToken {
  * larger of this value and the profile's [DetectorProfile.minMaskExpandX] / [DetectorProfile.minMaskExpandY], so those
  * must be lowered as well.
  *
+ * Since 0.1.3 a [MaskShape.RECTANGLE] can have rounded corners ([cornerRadius]); the constructor that takes it is the
+ * one with [cornerRadius] as its last, required parameter (Java: [Builder.cornerRadius]).
+ *
  * @throws FaceMaskException.InvalidConfiguration when a value is outside its range (the exception names it).
  */
 public class MaskingConfig
-@JvmOverloads
 @Throws(FaceMaskException::class)
 constructor(
+    style: MaskStyle = MaskStyle.GRADIENT_OVAL,
+    shape: MaskShape = MaskShape.ELLIPSE,
+    expandX: Float = DEFAULT_EXPAND_X,
+    expandY: Float = DEFAULT_EXPAND_Y,
+    feather: Float = DEFAULT_FEATHER,
+    color: Int = DEFAULT_COLOR,
+    cornerRadius: Float,
+) {
+    /**
+     * The configuration without rounded corners ([cornerRadius] 0), with the parameters of 0.1.2 and earlier.
+     *
+     * @throws FaceMaskException.InvalidConfiguration when a value is outside its range (the exception names it).
+     */
+    @JvmOverloads
+    @Throws(FaceMaskException::class)
+    public constructor(
+        style: MaskStyle = MaskStyle.GRADIENT_OVAL,
+        shape: MaskShape = MaskShape.ELLIPSE,
+        expandX: Float = DEFAULT_EXPAND_X,
+        expandY: Float = DEFAULT_EXPAND_Y,
+        feather: Float = DEFAULT_FEATHER,
+        color: Int = DEFAULT_COLOR,
+    ) : this(style, shape, expandX, expandY, feather, color, 0f)
+
     /** Fill of the mask; every style is opaque. Default [MaskStyle.GRADIENT_OVAL]. */
-    public val style: MaskStyle = MaskStyle.GRADIENT_OVAL,
+    public val style: MaskStyle = style
+
     /** Outline of the mask. Default [MaskShape.ELLIPSE]. */
-    public val shape: MaskShape = MaskShape.ELLIPSE,
+    public val shape: MaskShape = shape
+
     /**
      * Mask width as a multiple of the face box width: 1.2 to 3.0, default 1.6. Below the default a mask can leave
      * parts of a face visible.
      */
-    public val expandX: Float = DEFAULT_EXPAND_X,
+    public val expandX: Float = expandX
+
     /**
      * Mask height as a multiple of the face box height: 1.2 to 3.0, default 1.8. Below the default a mask can leave
      * parts of a face visible.
      */
-    public val expandY: Float = DEFAULT_EXPAND_Y,
+    public val expandY: Float = expandY
+
     /** Width of the soft edge outside the opaque mask, as a fraction of the radius: 0 to 0.5 (default 0.10). */
-    public val feather: Float = DEFAULT_FEATHER,
+    public val feather: Float = feather
+
     /** Colour of [MaskStyle.SOLID] and of the centre of [MaskStyle.GRADIENT_OVAL]; alpha byte must be 0xFF. */
-    public val color: Int = DEFAULT_COLOR,
-) {
+    public val color: Int = color
+
+    /**
+     * Rounds the corners of [MaskShape.RECTANGLE] masks: the corner radius as a fraction of the mask's shorter
+     * half-side, 0 to 1 (default 0, square corners; 1 gives a fully rounded short side). The library reduces the
+     * radius of a mask where needed so that the corner never cuts into the detected face box; the mask never covers
+     * less than [MaskShape.ELLIPSE] with the same expansion. Ignored for [MaskShape.ELLIPSE] (kept as given, drawn as
+     * 0). Since 0.1.3.
+     */
+    public val cornerRadius: Float = cornerRadius
+
     init {
         requireRange("expandX", expandX, MIN_EXPAND, MAX_EXPAND)
         requireRange("expandY", expandY, MIN_EXPAND, MAX_EXPAND)
         requireRange("feather", feather, 0f, MAX_FEATHER)
         val opaque = color ushr 24 == 0xFF
         if (!opaque) throw FaceMaskException.InvalidConfiguration("color", "an opaque colour (alpha 0xFF)")
+        requireRange("cornerRadius", cornerRadius, 0f, MAX_CORNER_RADIUS)
     }
 
     /** The renderer settings; the fixed constants are the measured configuration (ADR 0002 decision 10). */
@@ -67,6 +108,7 @@ constructor(
         expandY = expandY,
         feather = feather,
         color = color,
+        cornerRadius = cornerRadius,
     )
 
     /**
@@ -76,7 +118,7 @@ constructor(
     internal fun atLeast(minX: Float, minY: Float): MaskingConfig = if (expandX >= minX && expandY >= minY) {
         this
     } else {
-        MaskingConfig(style, shape, maxOf(expandX, minX), maxOf(expandY, minY), feather, color)
+        MaskingConfig(style, shape, maxOf(expandX, minX), maxOf(expandY, minY), feather, color, cornerRadius)
     }
 
     /** True when [other] is a [MaskingConfig] with the same values. */
@@ -86,16 +128,19 @@ constructor(
         expandX.toBits() == other.expandX.toBits() &&
         expandY.toBits() == other.expandY.toBits() &&
         feather.toBits() == other.feather.toBits() &&
-        color == other.color
+        color == other.color &&
+        cornerRadius.toBits() == other.cornerRadius.toBits()
 
-    /** Hash code consistent with [equals]. */
-    override fun hashCode(): Int =
-        listOf(style, shape, expandX.toBits(), expandY.toBits(), feather.toBits(), color).hashCode()
+    /** Hash code consistent with [equals] (the 0.1.2 value when [cornerRadius] is 0). */
+    override fun hashCode(): Int {
+        val h = listOf(style, shape, expandX.toBits(), expandY.toBits(), feather.toBits(), color).hashCode()
+        return if (cornerRadius.toBits() == 0) h else 31 * h + cornerRadius.toBits()
+    }
 
     /** Debug text with every value. */
     override fun toString(): String =
         "MaskingConfig(style=$style, shape=$shape, expandX=$expandX, expandY=$expandY, feather=$feather, " +
-            "color=0x${color.toUInt().toString(16).uppercase()})"
+            "color=0x${color.toUInt().toString(16).uppercase()}, cornerRadius=$cornerRadius)"
 
     /** Builder for Java callers; starts from the defaults. */
     public class Builder {
@@ -105,6 +150,7 @@ constructor(
         private var expandY = DEFAULT_EXPAND_Y
         private var feather = DEFAULT_FEATHER
         private var color = DEFAULT_COLOR
+        private var cornerRadius = 0f
 
         /** Sets [MaskingConfig.style]. */
         public fun style(value: MaskStyle): Builder = apply { style = value }
@@ -124,9 +170,12 @@ constructor(
         /** Sets [MaskingConfig.color]. */
         public fun color(value: Int): Builder = apply { color = value }
 
+        /** Sets [MaskingConfig.cornerRadius] (since 0.1.3). */
+        public fun cornerRadius(value: Float): Builder = apply { cornerRadius = value }
+
         /** Builds and validates the configuration. */
         @Throws(FaceMaskException::class)
-        public fun build(): MaskingConfig = MaskingConfig(style, shape, expandX, expandY, feather, color)
+        public fun build(): MaskingConfig = MaskingConfig(style, shape, expandX, expandY, feather, color, cornerRadius)
     }
 
     private companion object {
@@ -137,6 +186,7 @@ constructor(
         const val MIN_EXPAND = MaskSettings.MIN_EXPAND
         const val MAX_EXPAND = 3.0f
         const val MAX_FEATHER = 0.5f
+        const val MAX_CORNER_RADIUS = 1f
     }
 }
 

@@ -137,15 +137,17 @@ public class FaceMasker private constructor(
     private val maskSettings = effectiveMasking.toSettings()
 
     /**
-     * The detection limits of this instance: below the default expansion on an axis every part mask is drawn, so the
-     * merge counts covered parts against the mask limit (`TOO_MANY_MASKS`, ADR 0013).
+     * The detection limits of this instance: below the default expansion on an axis every part mask is drawn, and for
+     * a RECTANGLE with rounded corners the conditional parts are, so the merge counts those covered parts against the
+     * mask limit (`TOO_MANY_MASKS`, ADR 0013).
      */
     private val detectionLimits =
-        if (PartCover.holdsFor(effectiveMasking.expandX, effectiveMasking.expandY)) {
-            limits
-        } else {
-            limits.copy(drawAllParts = true)
-        }
+        limits.copy(
+            drawAllParts =
+            limits.drawAllParts || !PartCover.holdsFor(effectiveMasking.expandX, effectiveMasking.expandY),
+            drawConditionalParts = limits.drawConditionalParts ||
+                (effectiveMasking.shape == MaskShape.RECTANGLE && effectiveMasking.cornerRadius > 0f),
+        )
     private val busy = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     private val runnerReleased = AtomicBoolean(false)
@@ -674,11 +676,12 @@ public class FaceMasker private constructor(
             false,
             effectiveMasking,
             warningsOf(outcome.tilePassesSkipped, maxOf(image.width, image.height)),
-            outcome.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox(), it.covered) },
+            outcome.parts.map { FacePart(it.face, DetectedFace(it.rect).toFaceBox(), it.covered, it.conditional) },
             outcome.covers,
             view = PlanView.viewOf(image),
             tilePassesSkipped = outcome.tilePassesSkipped,
             omittedCoveredParts = outcome.omittedCoveredParts,
+            omittedConditionalParts = outcome.omittedConditionalParts,
             minExpandX = profile.minMaskExpandX,
             minExpandY = profile.minMaskExpandY,
         )

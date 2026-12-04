@@ -378,10 +378,12 @@ public final class io/github/shishark/faceblur/Mask {
 	public static final field Companion Lio/github/shishark/faceblur/Mask$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public static final fun exact (Lio/github/shishark/faceblur/MaskShape;FFFF)Lio/github/shishark/faceblur/Mask;
+	public static final fun exact (Lio/github/shishark/faceblur/MaskShape;FFFFF)Lio/github/shishark/faceblur/Mask;
 	public static final fun fromFace (Lio/github/shishark/faceblur/FaceBox;)Lio/github/shishark/faceblur/Mask;
 	public static final fun fromFace (Lio/github/shishark/faceblur/FaceBox;Lio/github/shishark/faceblur/MaskingConfig;)Lio/github/shishark/faceblur/Mask;
 	public final fun getCenterX ()F
 	public final fun getCenterY ()F
+	public final fun getCornerRadius ()F
 	public final fun getOrigin ()Lio/github/shishark/faceblur/MaskOrigin;
 	public final fun getRadiusX ()F
 	public final fun getRadiusY ()F
@@ -394,6 +396,7 @@ public final class io/github/shishark/faceblur/Mask {
 
 public final class io/github/shishark/faceblur/Mask$Companion {
 	public final fun exact (Lio/github/shishark/faceblur/MaskShape;FFFF)Lio/github/shishark/faceblur/Mask;
+	public final fun exact (Lio/github/shishark/faceblur/MaskShape;FFFFF)Lio/github/shishark/faceblur/Mask;
 	public final fun fromFace (Lio/github/shishark/faceblur/FaceBox;)Lio/github/shishark/faceblur/Mask;
 	public final fun fromFace (Lio/github/shishark/faceblur/FaceBox;Lio/github/shishark/faceblur/MaskingConfig;)Lio/github/shishark/faceblur/Mask;
 	public static synthetic fun fromFace$default (Lio/github/shishark/faceblur/Mask$Companion;Lio/github/shishark/faceblur/FaceBox;Lio/github/shishark/faceblur/MaskingConfig;ILjava/lang/Object;)Lio/github/shishark/faceblur/Mask;
@@ -470,9 +473,12 @@ public final class io/github/shishark/faceblur/MaskingConfig {
 	public fun <init> (Lio/github/shishark/faceblur/MaskStyle;Lio/github/shishark/faceblur/MaskShape;FF)V
 	public fun <init> (Lio/github/shishark/faceblur/MaskStyle;Lio/github/shishark/faceblur/MaskShape;FFF)V
 	public fun <init> (Lio/github/shishark/faceblur/MaskStyle;Lio/github/shishark/faceblur/MaskShape;FFFI)V
+	public fun <init> (Lio/github/shishark/faceblur/MaskStyle;Lio/github/shishark/faceblur/MaskShape;FFFIF)V
+	public synthetic fun <init> (Lio/github/shishark/faceblur/MaskStyle;Lio/github/shishark/faceblur/MaskShape;FFFIFILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/shishark/faceblur/MaskStyle;Lio/github/shishark/faceblur/MaskShape;FFFIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getColor ()I
+	public final fun getCornerRadius ()F
 	public final fun getExpandX ()F
 	public final fun getExpandY ()F
 	public final fun getFeather ()F
@@ -486,6 +492,7 @@ public final class io/github/shishark/faceblur/MaskingConfig$Builder {
 	public fun <init> ()V
 	public final fun build ()Lio/github/shishark/faceblur/MaskingConfig;
 	public final fun color (I)Lio/github/shishark/faceblur/MaskingConfig$Builder;
+	public final fun cornerRadius (F)Lio/github/shishark/faceblur/MaskingConfig$Builder;
 	public final fun expandX (F)Lio/github/shishark/faceblur/MaskingConfig$Builder;
 	public final fun expandY (F)Lio/github/shishark/faceblur/MaskingConfig$Builder;
 	public final fun feather (F)Lio/github/shishark/faceblur/MaskingConfig$Builder;

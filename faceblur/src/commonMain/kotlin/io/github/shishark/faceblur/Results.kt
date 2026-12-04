@@ -117,6 +117,11 @@ public class Detection private constructor(
      * masking below the default on an axis cannot be drawn ([toMaskPlan] then throws).
      */
     internal val omittedCoveredParts: Int,
+    /**
+     * Of [omittedCoveredParts], the conditional ones ([FacePart.conditional]; internal): a RECTANGLE masking with
+     * rounded corners cannot be drawn either ([toMaskPlan] then throws).
+     */
+    internal val omittedConditionalParts: Int,
     /** The model profile's minimum expansion per axis (internal; [toMaskPlan] raises every masking to it). */
     internal val minExpandX: Float,
     /** See [minExpandX]. */
@@ -138,6 +143,7 @@ public class Detection private constructor(
         view: Int? = null,
         tilePassesSkipped: Boolean = false,
         omittedCoveredParts: Int = 0,
+        omittedConditionalParts: Int = 0,
         minExpandX: Float,
         minExpandY: Float,
     ) : this(
@@ -156,6 +162,7 @@ public class Detection private constructor(
         view,
         tilePassesSkipped,
         omittedCoveredParts,
+        omittedConditionalParts,
         minExpandX,
         minExpandY,
     )
@@ -181,6 +188,7 @@ public class Detection private constructor(
         view,
         tilePassesSkipped,
         omittedCoveredParts,
+        omittedConditionalParts,
         minExpandX,
         minExpandY,
     )
@@ -224,11 +232,13 @@ public class Detection private constructor(
      * The plan built with another [masking] on purpose; the same masks as [toMaskPlan], part masks included, and the
      * same binding. As for every mask of a detected face, the expansion per axis is the larger of [masking]'s and the
      * model profile's minimum ([DetectorProfile.minMaskExpandX], [DetectorProfile.minMaskExpandY]); style, shape,
-     * feather and colour come from [masking]. Changed in 0.1.3: before, [masking] was used as it was, so a masking
-     * below the profile's minimum now gets the larger mask of that minimum. With an expansion smaller than the default
-     * 1.6 × 1.8 on either axis, a merged face can get more part masks than with the default: earlier states whose
-     * masks lie inside the face's mask only at the default size and above are added then, so such a plan can exceed
-     * the limit of 65,536 masks that the detection's own plan keeps.
+     * feather, colour and corner radius come from [masking]. Changed in 0.1.3: before, [masking] was used as it was, so
+     * a masking below the profile's minimum now gets the larger mask of that minimum. With an expansion smaller than
+     * the default 1.6 × 1.8 on either axis, a merged face can get more part masks than with the default: earlier states
+     * whose masks lie inside the face's mask only at the default size and above are added then. A
+     * [MaskShape.RECTANGLE] masking with rounded corners ([MaskingConfig.cornerRadius] > 0) can add part masks too, at
+     * any expansion: earlier states whose masks are not proven to lie inside the face's mask once the corners are
+     * rounded. Such a plan can exceed the limit of 65,536 masks that the detection's own plan keeps.
      *
      * @throws FaceMaskException.InvalidConfiguration (`masks`) when the plan would hold more than 65,536 masks.
      */
@@ -236,11 +246,21 @@ public class Detection private constructor(
     public fun toMaskPlan(masking: MaskingConfig): MaskPlan {
         // The profile's minimum applies to every mask of a detected face (unchanged when the masking is at least it).
         val effective = masking.atLeast(minExpandX, minExpandY)
-        // Below the default expansion the part test's answer does not apply: every part is drawn.
+        // Below the default expansion the part test's answer does not apply: every part is drawn. With rounded corners
+        // the parts whose containment is proven for ellipses only are drawn too (FacePart.drawnWith).
         val allParts = !PartCover.holdsFor(effective.expandX, effective.expandY)
-        if (allParts && omittedCoveredParts > 0) {
-            // The merge kept no covered part because faces plus every part exceed the limit: refuse as the plan would.
-            val count = faces.size.toLong() + parts.size + omittedCoveredParts
+        val rounded = effective.shape == MaskShape.RECTANGLE && effective.cornerRadius > 0f
+        val missing = if (allParts) {
+            omittedCoveredParts
+        } else if (rounded) {
+            omittedConditionalParts
+        } else {
+            0
+        }
+        if (missing > 0) {
+            // The merge did not keep these covered parts because faces plus the parts exceed the limit: refuse as the
+            // plan would.
+            val count = faces.size.toLong() + parts.count { it.drawnWith(effective) } + missing
             throw FaceMaskException.InvalidConfiguration("masks", MaskLimitText.planCount(count))
         }
         val masks = ArrayList<Mask>(faces.size + parts.size)
@@ -249,7 +269,7 @@ public class Detection private constructor(
             masks += if (i in covers) Mask.cover(face, effective) else Mask.fromFace(face, effective)
             while (p < parts.size && parts[p].face == i) {
                 val part = parts[p++]
-                if (allParts || !part.covered) masks += Mask.fromFace(part.box, effective)
+                if (part.drawnWith(effective)) masks += Mask.fromFace(part.box, effective)
             }
         }
         return MaskPlan.bound(width, height, masks, fingerprint, view)
@@ -270,6 +290,7 @@ public class Detection private constructor(
         outputHeight == other.outputHeight &&
         tilePassesSkipped == other.tilePassesSkipped &&
         omittedCoveredParts == other.omittedCoveredParts &&
+        omittedConditionalParts == other.omittedConditionalParts &&
         minExpandX == other.minExpandX &&
         minExpandY == other.minExpandY
 
@@ -443,11 +464,27 @@ public class FileResult internal constructor(
 /**
  * One part mask of a merged face: the box of an earlier state of face number [face] of a [Detection]. [covered]: its
  * mask lies inside the face's mask at every expansion of at least the default 1.6 / 1.8, so it is drawn only for a
- * masking below the default on an axis ([io.github.shishark.faceblur.detect.PartCover.holdsFor]).
+ * masking below the default on an axis ([io.github.shishark.faceblur.detect.PartCover.holdsFor]). [conditional]
+ * (covered parts only): that containment is not proven for rectangles with rounded corners, so the part is drawn for
+ * such a masking at every expansion ([io.github.shishark.faceblur.detect.MergedPart.conditional]).
  */
-internal class FacePart(val face: Int, val box: FaceBox, val covered: Boolean) {
-    override fun equals(other: Any?): Boolean =
-        other is FacePart && face == other.face && box == other.box && covered == other.covered
+internal class FacePart(val face: Int, val box: FaceBox, val covered: Boolean, val conditional: Boolean = false) {
+    /**
+     * True when the part is drawn with [masking]: always unless [covered]; a covered part below the default expansion
+     * on an axis, or, if [conditional], when [masking] is a rectangle with rounded corners.
+     */
+    fun drawnWith(masking: MaskingConfig): Boolean = !covered ||
+        !PartCover.holdsFor(masking.expandX, masking.expandY) ||
+        (conditional && masking.shape == MaskShape.RECTANGLE && masking.cornerRadius > 0f)
 
-    override fun hashCode(): Int = (31 * face + box.hashCode()) * 31 + covered.hashCode()
+    override fun equals(other: Any?): Boolean = other is FacePart &&
+        face == other.face &&
+        box == other.box &&
+        covered == other.covered &&
+        conditional == other.conditional
+
+    override fun hashCode(): Int {
+        val h = (31 * face + box.hashCode()) * 31 + covered.hashCode()
+        return if (conditional) 31 * h + 1 else h
+    }
 }

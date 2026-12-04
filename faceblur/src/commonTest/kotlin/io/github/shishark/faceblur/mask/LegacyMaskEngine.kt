@@ -18,7 +18,9 @@ import kotlin.math.sqrt
 
 /*
  * The mask engine before ADR 0013 (two-phase groups), kept verbatim in the tests as the reference for the equality
- * tests of the bounded stage. Only names were changed (Legacy prefix). Not used by the library.
+ * tests of the bounded stage. Only names were changed (Legacy prefix), and since 0.1.3 the per-pixel radius is the
+ * library's [shapeRadius] (unchanged for ellipses and square rectangles; the gauge of rounded rectangles), so that the
+ * equality tests cover rounded corners. Not used by the library.
  */
 
 /**
@@ -181,7 +183,7 @@ internal object LegacyMaskEngine {
             val row = yy * w
             for (xx in 0 until w) {
                 val dx = (write.left + xx + 0.5f - m.cx) / m.rx
-                val r = if (m.ellipse) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+                val r = shapeRadius(dx, dy, m.ellipse, m.rhoX, m.rhoY)
                 if (r >= outer) continue
                 val i = row + xx
                 val o = buf[i]
@@ -322,7 +324,7 @@ internal object LegacyGradientOvalEffect {
             var x = read.left
             while (x < read.right) {
                 val dx = (x + 0.5f - m.cx) / m.rx
-                val r = if (m.ellipse) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+                val r = shapeRadius(dx, dy, m.ellipse, m.rhoX, m.rhoY)
                 // Pixels with alpha 0 are not sampled: their colour is hidden in the photo.
                 if (r > 1f && r <= ringOuter && src[row + x] ushr 24 != 0 && !others.contains(x, y)) {
                     var b = ((fastAtan2(dy, dx) + pi) * binScale).toInt()
@@ -467,7 +469,7 @@ internal object LegacyGradientOvalEffect {
             val dy = (write.top + gy * k + 0.5f - m.cy) / m.ry
             for (gx in 0 until gw) {
                 val dx = (write.left + gx * k + 0.5f - m.cx) / m.rx
-                val r = if (m.ellipse) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+                val r = shapeRadius(dx, dy, m.ellipse, m.rhoX, m.rhoY)
                 if (r <= r0) {
                     grid[gy * gw + gx] = centre
                     continue

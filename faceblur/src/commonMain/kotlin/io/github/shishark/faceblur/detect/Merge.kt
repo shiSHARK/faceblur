@@ -87,6 +87,12 @@ internal class MergedPart(
      * ([PartCover]): the part is drawn only for a masking below the default on an axis ([PartCover.holdsFor]).
      */
     val covered: Boolean,
+    /**
+     * Only for a [covered] part: true when its RECTANGLE is not proven inside the face's ellipse
+     * ([PartCover.rectangleInside]), so the containment of rounded rectangle masks is not proven: the part is drawn
+     * also at the default and above when the masking is a rectangle with rounded corners (0.1.3).
+     */
+    val conditional: Boolean = false,
 )
 
 /**
@@ -112,6 +118,11 @@ internal class MergeResult(
      * the default on such a result is more than the limit ([io.github.shishark.faceblur.Detection.toMaskPlan]).
      */
     val omittedCoveredParts: Int = 0,
+    /**
+     * Of [omittedCoveredParts], the conditional ones ([MergedPart.conditional]): a masking with rounded corners on such
+     * a result is more than the limit.
+     */
+    val omittedConditionalParts: Int = 0,
 ) {
     /** The parts drawn at every expansion (not [MergedPart.covered]), grouped by face in creation order. */
     val parts: List<MergedPart> = allParts.filter { !it.covered }
@@ -139,7 +150,9 @@ internal object Nms {
      * drawn) every part, otherwise the parts that are not covered ([PartCover]). Without [drawAllParts] the covered
      * parts are kept as well (for a smaller masking later), but only while the faces and all parts stay within
      * [maxMasks]; beyond that none is kept ([MergeResult.omittedCoveredParts]), so at most [maxMasks] masks exist as
-     * objects in every case.
+     * objects in every case. With [drawConditionalParts] (a RECTANGLE masking with rounded corners, 0.1.3) the
+     * conditional covered parts ([MergedPart.conditional]) are drawn and counted as well, and kept even when the
+     * other covered parts are not.
      *
      * Kept boxes are found through a loose multi-level grid (each box listed once, in the level whose cell side is at
      * least the box side), so the cost grows sub-quadratically for face-like candidate sets and the memory is a few
@@ -156,6 +169,7 @@ internal object Nms {
         maxWork: Long = Limits.MAX_MERGE_PAIR_CHECKS_PER_PHOTO,
         maxMasks: Int = MaskStageLimits.MAX_MASKS_PER_IMAGE,
         drawAllParts: Boolean = false,
+        drawConditionalParts: Boolean = false,
         checkCancelled: () -> Unit = {},
     ): MergeResult {
         val n = candidates.size
@@ -199,7 +213,7 @@ internal object Nms {
             // A whole box makes the kept box whole; two cut boxes stay cut.
             cut[dup] = cut[c]
         }
-        return collect(Boxes(l, t, r, b, s), state, growth, index, maxMasks, drawAllParts)
+        return collect(Boxes(l, t, r, b, s), state, growth, index, maxMasks, drawAllParts, drawConditionalParts)
     }
 
     /** Convenience form for lists (tests and small inputs); same result as [merge]. */
@@ -210,11 +224,21 @@ internal object Nms {
         maxWork: Long = Limits.MAX_MERGE_PAIR_CHECKS_PER_PHOTO,
         maxMasks: Int = MaskStageLimits.MAX_MASKS_PER_IMAGE,
         drawAllParts: Boolean = false,
+        drawConditionalParts: Boolean = false,
         checkCancelled: () -> Unit = {},
     ): MergeResult {
         val store = MergeCandidates(Int.MAX_VALUE)
         for (c in candidates) store.add(c.face.rect, c.face.score, c.cut)
-        return merge(store, iouThreshold, containmentThreshold, maxWork, maxMasks, drawAllParts, checkCancelled)
+        return merge(
+            store,
+            iouThreshold,
+            containmentThreshold,
+            maxWork,
+            maxMasks,
+            drawAllParts,
+            drawConditionalParts,
+            checkCancelled,
+        )
     }
 
     /** The candidates' edges and scores in merge order. */
@@ -229,6 +253,7 @@ internal object Nms {
         index: LooseGrid,
         maxMasks: Int,
         drawAllParts: Boolean,
+        drawConditionalParts: Boolean,
     ): MergeResult {
         val n = state.size
         // Faces in keep order, counted on the arrays first: no result object exists before the mask limit is checked.
@@ -241,8 +266,10 @@ internal object Nms {
         // while faces and all parts stay within the limit, so the retained objects stay bounded as well.
         val keep = BooleanArray(n)
         val covered = BooleanArray(n)
+        val conditional = BooleanArray(n)
         var masks = faceCount.toLong()
         var coveredParts = 0L
+        var conditionalParts = 0L
         for (i in 0 until n) {
             if (state[i] != PART) continue
             val owner = index.owner(i)
@@ -251,18 +278,33 @@ internal object Nms {
             if (PartCover.covers(boxes.rect(owner), boxes.rect(i), index::countWork)) {
                 covered[i] = true
                 coveredParts++
+                if (!PartCover.rectangleInside(boxes.rect(owner), boxes.rect(i))) {
+                    conditional[i] = true
+                    conditionalParts++
+                }
             } else {
                 masks++
             }
         }
-        val drawn = if (drawAllParts) masks + coveredParts else masks
+        val drawn = when {
+            drawAllParts -> masks + coveredParts
+            drawConditionalParts -> masks + conditionalParts
+            else -> masks
+        }
         if (drawn > maxMasks) throw OutputCheckFailed(listOf(ModelDetector.TOO_MANY_MASKS), drawn, maxMasks)
+        // Covered parts are kept while faces and all parts stay within the limit, or else none of them; when the
+        // conditional ones are drawn (rounded corners) they are kept in any case (counted in `drawn` above).
         val keepCovered = masks + coveredParts <= maxMasks
+        val keepConditional = keepCovered || drawConditionalParts
+        var omitted = 0
+        var omittedConditional = 0
         val counts = IntArray(faceCount + 1)
         for (i in 0 until n) {
             if (!keep[i]) continue
-            if (covered[i] && !keepCovered) {
+            if (covered[i] && !(if (conditional[i]) keepConditional else keepCovered)) {
                 keep[i] = false
+                omitted++
+                if (conditional[i]) omittedConditional++
                 continue
             }
             counts[faceOf[index.owner(i)] + 1]++
@@ -279,10 +321,9 @@ internal object Nms {
         for (i in 0 until n) {
             if (!keep[i]) continue
             val f = faceOf[index.owner(i)]
-            parts[counts[f]++] = MergedPart(f, boxes.rect(i), covered[i])
+            parts[counts[f]++] = MergedPart(f, boxes.rect(i), covered[i], conditional[i])
         }
-        val omitted = if (keepCovered) 0 else coveredParts.toInt()
-        return MergeResult(faces, parts.map { it!! }, covers, index.pairChecks, index.work, omitted)
+        return MergeResult(faces, parts.map { it!! }, covers, index.pairChecks, index.work, omitted, omittedConditional)
     }
 
     /** Candidate indexes by descending score, ties in input order (the order of a stable sort by score). */
@@ -558,6 +599,43 @@ internal object PartCover {
 
     /** True when [covers] answers for masks of [expandX] × [expandY] (at least the default on both axes). */
     fun holdsFor(expandX: Float, expandY: Float): Boolean = expandX >= TESTED_EXPAND_X && expandY >= TESTED_EXPAND_Y
+
+    /**
+     * True when the part's RECTANGLE mask lies inside the face's ELLIPSE mask, both at the default expansion, with the
+     * margins of [covers]: a rectangle is inside the convex ellipse when its four corners are. In the face ellipse's
+     * unit frame the offset of the part's centre scales with 1 / expansion per axis and the part's half-sides do not,
+     * and the set of offsets that keep the rectangle inside is convex and symmetric in each axis, so the answer holds
+     * for every expansion of at least the default on both axes. Then, for rounded rectangles (0.1.3), the rounded part
+     * lies inside its rectangle, the rectangle inside the face's ellipse, and that ellipse inside the face's rounded
+     * rectangle (corner radius at most the shorter radius). Used only for parts that [covers] accepts.
+     */
+    fun rectangleInside(face: RectF, part: RectF): Boolean {
+        val ex = TESTED_EXPAND_X.toDouble()
+        val ey = TESTED_EXPAND_Y.toDouble()
+        val shift = MaskSettings.DEFAULT_SHIFT_UP.toDouble()
+        val pw = part.right.toDouble() - part.left.toDouble()
+        val ph = part.bottom.toDouble() - part.top.toDouble()
+        val fw = face.right.toDouble() - face.left.toDouble()
+        val fh = face.bottom.toDouble() - face.top.toDouble()
+        val pa = ex * pw / 2.0
+        val pb = ey * ph / 2.0
+        val fa = ex * fw / 2.0
+        val fb = ey * fh / 2.0
+        val tested = min(min(pa, pb), min(fa, fb))
+        if (!(tested >= MIN_TESTED_RADIUS)) return false
+        val grow = 1.0 + MARGIN_REL + MARGIN_PX / min(pa, pb)
+        val shrink = 1.0 - MARGIN_REL - MARGIN_PX / min(fa, fb)
+        if (shrink <= 0.0) return false
+        val c = fa * shrink
+        val d = fb * shrink
+        val pcx = (part.left.toDouble() + part.right.toDouble()) / 2.0
+        val fcx = (face.left.toDouble() + face.right.toDouble()) / 2.0
+        val pcy = (part.top.toDouble() + part.bottom.toDouble()) / 2.0 - shift * ph
+        val fcy = (face.top.toDouble() + face.bottom.toDouble()) / 2.0 - shift * fh
+        val x = abs((pcx - fcx) / c) + pa * grow / c
+        val y = abs((pcy - fcy) / d) + pb * grow / d
+        return x * x + y * y <= 1.0
+    }
 
     fun covers(face: RectF, part: RectF, onEvaluation: () -> Unit = {}): Boolean {
         val ex = TESTED_EXPAND_X.toDouble()

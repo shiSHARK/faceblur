@@ -33,8 +33,17 @@ class MaskPrivacyTest {
         MaskSettings.MIN_EXPAND to MaskSettings.MIN_EXPAND,
     )
 
-    /** Every shape with every expansion of [expansions]. */
-    private val geometries = MaskShape.entries.flatMap { shape -> expansions.map { (x, y) -> Triple(shape, x, y) } }
+    /** One mask outline: shape, expansion and (RECTANGLE) corner radius fraction. */
+    private data class Geo(val shape: MaskShape, val ex: Float, val ey: Float, val corner: Float)
+
+    /**
+     * Every shape with every expansion of [expansions]; RECTANGLE also with rounded corners (0.1.3) of 0.25 and 1 of
+     * the shorter half-side.
+     */
+    private val geometries = MaskShape.entries.flatMap { shape ->
+        val corners = if (shape == MaskShape.RECTANGLE) listOf(0f, 0.25f, 1f) else listOf(0f)
+        expansions.flatMap { (x, y) -> corners.map { c -> Geo(shape, x, y, c) } }
+    }
 
     private val faces =
         listOf(
@@ -107,13 +116,21 @@ class MaskPrivacyTest {
     @Test
     fun everyOpaqueStyleIsIndependentOfFacePixels() {
         for (style in MaskStyle.entries) {
-            for ((shape, ex, ey) in geometries) {
+            for ((shape, ex, ey, corner) in geometries) {
                 for (feather in listOf(0f, 0.10f, 0.5f)) {
-                    val cfg = MaskSettings(style = style, shape = shape, expandX = ex, expandY = ey, feather = feather)
+                    val cfg =
+                        MaskSettings(
+                            style = style,
+                            shape = shape,
+                            expandX = ex,
+                            expandY = ey,
+                            cornerRadius = corner,
+                            feather = feather,
+                        )
                     val masks = faces.map { MaskPainter.maskFor(it, cfg) }
                     assertTrue(
                         independentOfFacePixels(masks) { MaskPainter.apply(it, faces, cfg) },
-                        "$style/$shape $ex x $ey/feather $feather output depends on face pixels",
+                        "$style/$shape $ex x $ey c $corner/feather $feather output depends on face pixels",
                     )
                 }
             }
@@ -122,17 +139,23 @@ class MaskPrivacyTest {
 
     @Test
     fun gradientOvalWithSurroundingMeanCentreIsIndependentOfFacePixels() {
-        for ((shape, ex, ey) in geometries) {
+        for ((shape, ex, ey, corner) in geometries) {
             val cfg =
                 MaskSettings(
                     style = MaskStyle.GRADIENT_OVAL,
                     shape = shape,
                     expandX = ex,
                     expandY = ey,
+                    cornerRadius = corner,
                     centerColorSource = CenterColorSource.SURROUNDING_MEAN,
                 )
             val masks = faces.map { MaskPainter.maskFor(it, cfg) }
-            assertTrue(independentOfFacePixels(masks) { MaskPainter.apply(it, faces, cfg) }, "$shape $ex x $ey")
+            assertTrue(
+                independentOfFacePixels(masks) {
+                    MaskPainter.apply(it, faces, cfg)
+                },
+                "$shape $ex x $ey c $corner",
+            )
         }
     }
 
@@ -210,14 +233,21 @@ class MaskPrivacyTest {
             )
         for ((name, canvas) in canvases) {
             for (style in MaskStyle.entries) {
-                for ((shape, ex, ey) in geometries) {
+                for ((shape, ex, ey, corner) in geometries) {
                     for (feather in listOf(0f, 0.10f, 0.5f)) {
                         val cfg =
-                            MaskSettings(style = style, shape = shape, expandX = ex, expandY = ey, feather = feather)
+                            MaskSettings(
+                                style = style,
+                                shape = shape,
+                                expandX = ex,
+                                expandY = ey,
+                                cornerRadius = corner,
+                                feather = feather,
+                            )
                         val masks = faces.map { MaskPainter.maskFor(it, cfg) }
                         val img = IntArrayPixels(w, h, canvas.copyOf())
                         MaskPainter.apply(img, faces, cfg)
-                        val what = "$name $style/$shape $ex x $ey/$feather"
+                        val what = "$name $style/$shape $ex x $ey c $corner/$feather"
                         var inside = 0
                         for (y in 0 until h) {
                             for (x in 0 until w) {
@@ -246,9 +276,10 @@ class MaskPrivacyTest {
         val rgb = gradientPixels(w, h)
         for (source in listOf(0x00, 0x80)) {
             for (style in MaskStyle.entries) {
-                for ((shape, ex, ey) in geometries) {
+                for ((shape, ex, ey, corner) in geometries) {
                     val f = face(200f, 100f, 400f, 340f)
-                    val cfg = MaskSettings(style = style, shape = shape, expandX = ex, expandY = ey)
+                    val cfg =
+                        MaskSettings(style = style, shape = shape, expandX = ex, expandY = ey, cornerRadius = corner)
                     val img = IntArrayPixels(w, h, IntArray(w * h) { (rgb[it] and 0xFFFFFF) or (source shl 24) })
                     MaskPainter.apply(img, listOf(f), cfg)
                     val m = MaskPainter.maskFor(f, cfg)
@@ -260,7 +291,7 @@ class MaskPrivacyTest {
                         }
                     }
                     val sorted = band.sortedBy { it.first }
-                    val what = "$style $shape $ex x $ey"
+                    val what = "$style $shape $ex x $ey c $corner"
                     assertTrue(sorted.first().second > source + 0x60, "$what: near r = 1 the edge is close to opaque")
                     for (i in 1 until sorted.size) {
                         assertTrue(
@@ -449,7 +480,7 @@ class MaskPrivacyTest {
         }
         // The smallest masks (0.1.3): the band is max(feather, 1 / smaller radius); inside is pure colour, beyond the
         // band nothing changes, also for a box of 4 px (radius 2.4 px for RECTANGLE 1.2).
-        for ((shape, ex, ey) in geometries) {
+        for ((shape, ex, ey, corner) in geometries) {
             for (side in listOf(16f, 10f, 4f)) {
                 val img = IntArrayPixels(w, h, IntArray(w * h) { bg })
                 val f = face(100f, 100f, 100f + side, 100f + side)
@@ -459,6 +490,7 @@ class MaskPrivacyTest {
                         shape = shape,
                         expandX = ex,
                         expandY = ey,
+                        cornerRadius = corner,
                         color = 0xFFFFFFFF.toInt(),
                     )
                 MaskPainter.apply(img, listOf(f), cfg)
@@ -467,7 +499,7 @@ class MaskPrivacyTest {
                 for (y in 0 until h) {
                     for (x in 0 until w) {
                         val r = m.normalizedRadius(x + 0.5f, y + 0.5f)
-                        val what = "$shape $ex x $ey side $side ($x,$y) r=$r"
+                        val what = "$shape $ex x $ey c $corner side $side ($x,$y) r=$r"
                         if (r >= 1f + band + 1e-4f) assertEquals(bg, img.data[y * w + x], what)
                         if (r <= 1f) assertEquals(0xFFFFFFFF.toInt(), img.data[y * w + x], what)
                     }
@@ -503,8 +535,11 @@ class MaskPrivacyTest {
     fun overlappingFacesAreFilledFromTheOriginalPixelsInEitherOrder() {
         val pair = listOf(face(100f, 100f, 260f, 300f), face(220f, 120f, 380f, 320f))
         for (style in MaskStyle.entries) {
-            for ((shape, ex, ey) in geometries) {
-                overlapInEitherOrder(pair, MaskSettings(style = style, shape = shape, expandX = ex, expandY = ey))
+            for ((shape, ex, ey, corner) in geometries) {
+                overlapInEitherOrder(
+                    pair,
+                    MaskSettings(style = style, shape = shape, expandX = ex, expandY = ey, cornerRadius = corner),
+                )
             }
         }
     }

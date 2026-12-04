@@ -8,7 +8,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /** Integer pixel rectangle, right/bottom exclusive. */
 internal class IRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -32,6 +31,10 @@ internal class PreparedMask(val geometry: MaskGeometry, config: MaskSettings) {
     val rx = geometry.rx
     val ry = geometry.ry
     val ellipse = geometry.shape == MaskShape.ELLIPSE
+
+    /** The corner radius in units of each radius (0: ellipse or square corners; see [shapeRadius]). */
+    val rhoX = cornerRatio(ellipse, geometry.corner, rx)
+    val rhoY = cornerRatio(ellipse, geometry.corner, ry)
     private val minR = min(rx, ry)
 
     /** Outward soft edge; never thinner than ~1 px so that the edge is anti-aliased. */
@@ -48,7 +51,7 @@ internal class PreparedMask(val geometry: MaskGeometry, config: MaskSettings) {
     fun radius(x: Int, y: Int): Float {
         val dx = (x + 0.5f - cx) / rx
         val dy = (y + 0.5f - cy) / ry
-        return if (ellipse) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+        return shapeRadius(dx, dy, ellipse, rhoX, rhoY)
     }
 
     /** 1 inside, smoothstep fall-off over the feather band, 0 beyond. */
@@ -105,6 +108,9 @@ internal class PreparedMask(val geometry: MaskGeometry, config: MaskSettings) {
             val bound = MAX_COORDINATE
             if (!(g.rx <= bound && g.ry <= bound && g.cx in -bound..bound && g.cy in -bound..bound)) {
                 throw CoreFailure.InvalidMask("centre or radius outside the supported range")
+            }
+            if (!(g.corner >= 0f && g.corner <= min(g.rx, g.ry))) {
+                throw CoreFailure.InvalidMask("corner radius out of range")
             }
         }
     }

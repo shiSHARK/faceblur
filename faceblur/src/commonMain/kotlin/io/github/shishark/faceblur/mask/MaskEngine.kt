@@ -8,7 +8,6 @@ import io.github.shishark.faceblur.MaskStyle
 import io.github.shishark.faceblur.MutablePixelImage
 import io.github.shishark.faceblur.internal.runtime.FaceBlurRuntime
 import io.github.shishark.faceblur.isFatal
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -222,7 +221,7 @@ private class MaskStage private constructor(
     // ---- Step 1: limits and the size of the working area --------------------------------------------------------
 
     /** The fill scratch sizes of the plan (step 1). */
-    private class Sizing(val maxBins: Int, val maxBase: Long, val maxLevels: Long)
+    private class Sizing(val maxBins: Int, val maxBase: Long, val maxLevels: Long, val rounded: Boolean)
 
     /**
      * The area limit and the fill scratch sizes of the plan; null when no mask reaches the image. No allocation: the
@@ -234,9 +233,11 @@ private class MaskStage private constructor(
         var maxBins = 0
         var maxBase = 0L
         var maxLevels = 0L
+        var rounded = false
         for (i in 0 until n) {
             work.add(1)
             val g = masks[i]
+            if (isRounded(g)) rounded = true
             val rx = max(g.rx, PreparedMask.MIN_RADIUS)
             val ry = max(g.ry, PreparedMask.MIN_RADIUS)
             val minR = min(rx, ry)
@@ -272,7 +273,7 @@ private class MaskStage private constructor(
         val limit = seams.areaFactor * max(iw.toLong() * ih, MaskStageLimits.MIN_AREA_BASE)
         if (areaSum > limit) throw CoreFailure.MaskWorkLimit(areaSum, limit)
         if (active == 0) return null
-        return Sizing(maxBins, maxBase, maxLevels)
+        return Sizing(maxBins, maxBase, maxLevels, rounded)
     }
 
     /**
@@ -300,6 +301,7 @@ private class MaskStage private constructor(
             sizing.maxBins,
             sizing.maxBase.toInt(),
             sizing.maxLevels.toInt(),
+            if (sizing.rounded) AreaLayout.MASK_FLOATS_ROUNDED else AreaLayout.MASK_FLOATS,
         )
     }
 
@@ -379,6 +381,7 @@ private class MaskStage private constructor(
         val f = area.maskFloats
         val r = area.maskInts
         val flags = area.maskFlags
+        val stride = area.layout.maskFloats
         for (i in 0 until n) {
             work.add(1)
             val g = masks[i]
@@ -387,13 +390,15 @@ private class MaskStage private constructor(
             val minR = min(rx, ry)
             val featherN = featherOf(config, minR)
             val ringN = ringOf(config, minR)
-            val o = i * AreaLayout.MASK_FLOATS
+            val o = i * stride
             f[o] = g.cx
             f[o + 1] = g.cy
             f[o + 2] = rx
             f[o + 3] = ry
             f[o + 4] = featherN
             f[o + 5] = ringN
+            val rounded = isRounded(g)
+            if (rounded) f[o + 6] = g.corner
             val q = i * AreaLayout.MASK_INTS
             val wq = 1f + featherN
             val wl = extentLow(g.cx - wq * rx - 0.5f, iw)
@@ -414,10 +419,14 @@ private class MaskStage private constructor(
             r[q + 10] = extentHigh(g.cx + rx - 0.5f, iw)
             r[q + 11] = extentHigh(g.cy + ry - 0.5f, ih)
             var flag = if (g.shape == MaskShape.ELLIPSE) FillContext.FLAG_ELLIPSE else 0
+            if (rounded) flag = flag or FillContext.FLAG_ROUNDED
             if (wr > wl && wb > wt) flag = flag or FillContext.FLAG_ACTIVE
             flags[i] = flag.toByte()
         }
     }
+
+    /** True when [g] is drawn as a rectangle with rounded corners (its corner radius is stored). */
+    private fun isRounded(g: MaskGeometry): Boolean = g.shape == MaskShape.RECTANGLE && g.corner > 0f
 
     // ---- Step 2: coverage map, fills, shadow -----------------------------------------------------------------------
 
@@ -463,10 +472,13 @@ private class MaskStage private constructor(
         return x
     }
 
-    /** The normalised radius of pixel [x] in a row with [dy]: the float expression of the per-pixel test. */
-    private fun radiusAt(x: Int, cx: Float, rx: Float, dy: Float, ellipse: Boolean): Float {
+    /**
+     * The normalised radius of pixel [x] in a row with [dy]: the float expression of the per-pixel test ([shapeRadius];
+     * [rhoX], [rhoY] are 0 except for rounded corners).
+     */
+    private fun radiusAt(x: Int, cx: Float, rx: Float, dy: Float, ellipse: Boolean, rhoX: Float, rhoY: Float): Float {
         val dx = (x + 0.5f - cx) / rx
-        return if (ellipse) sqrt(dx * dx + dy * dy) else max(abs(dx), abs(dy))
+        return shapeRadius(dx, dy, ellipse, rhoX, rhoY)
     }
 
     /** True when pixel [x] passes the bound: r < [limit] with [strict], r <= [limit] without. */
@@ -479,7 +491,7 @@ private class MaskStage private constructor(
         limit: Float,
         strict: Boolean,
     ): Boolean {
-        val r = radiusAt(x, cx, rx, dy, ellipse)
+        val r = radiusAt(x, cx, rx, dy, ellipse, 0f, 0f)
         return if (strict) r < limit else r <= limit
     }
 
@@ -553,11 +565,49 @@ private class MaskStage private constructor(
             val rx = c.rx(i)
             val ry = c.ry(i)
             val ellipse = c.ellipse(i)
+            if (c.rounded(i)) {
+                coverRounded(i, c, ol, ot, or, ob)
+                continue
+            }
             val split = splitOf(ol, or, cx)
             for (y in ot until ob) {
                 work.add(1)
                 val dy = (y + 0.5f - cy) / ry
                 if (span(ol, or, split, cx, rx, dy, ellipse, 1f, strict = false)) setCovered(spanStart, spanEnd, y)
+            }
+        }
+    }
+
+    /**
+     * The coverage of a mask with rounded corners: every pixel of its opaque rectangle [ol]..[or]) × [ot]..[ob]) is
+     * tested on its own (no span search: its float radius is not proven monotone along a row), and each run of
+     * pixels with r <= 1 is set. One unit per row and per pixel tested, in batches of at most a tile row.
+     */
+    private fun coverRounded(i: Int, c: FillContext, ol: Int, ot: Int, or: Int, ob: Int) {
+        val cx = c.cx(i)
+        val cy = c.cy(i)
+        val rx = c.rx(i)
+        val ry = c.ry(i)
+        val rhoX = c.rhoX(i)
+        val rhoY = c.rhoY(i)
+        for (y in ot until ob) {
+            work.add(1)
+            val dy = (y + 0.5f - cy) / ry
+            var x = ol
+            while (x < or) {
+                val end = min(or, x + TILE)
+                work.add(end - x)
+                var run = -1
+                while (x < end) {
+                    val inside = radiusAt(x, cx, rx, dy, false, rhoX, rhoY) <= 1f
+                    if (inside && run < 0) run = x
+                    if (!inside && run >= 0) {
+                        setCovered(run, x, y)
+                        run = -1
+                    }
+                    x++
+                }
+                if (run >= 0) setCovered(run, end, y)
             }
         }
     }
@@ -603,6 +653,9 @@ private class MaskStage private constructor(
         val ry = c.ry(i)
         val featherN = c.feather(i)
         val ellipse = c.ellipse(i)
+        val rounded = c.rounded(i)
+        val rhoX = c.rhoX(i)
+        val rhoY = c.rhoY(i)
         val outer = 1f + featherN
         val solid = config.color or OPAQUE
         val style = config.style
@@ -623,6 +676,19 @@ private class MaskStage private constructor(
                     MaskStyle.GRADIENT_OVAL -> oval.prepareTile(xa, ya, xb, yb)
                     MaskStyle.SMOOTH_FILL -> smooth.prepareColumns(xa, xb)
                 }
+                if (rounded) {
+                    // Rounded corners: every pixel through the per-pixel code (no span search, see coverRounded).
+                    for (y in ya until yb) {
+                        work.add(xb - xa)
+                        val dy = (y + 0.5f - cy) / ry
+                        if (style == MaskStyle.SMOOTH_FILL) smooth.prepareRow(y)
+                        val row = (y - y0) * tw - x0
+                        for (x in xa until xb) {
+                            bandPixel(tile, row, x, y, cx, rx, dy, ellipse, rhoX, rhoY, featherN, solid, oval, smooth)
+                        }
+                    }
+                    continue
+                }
                 val split = splitOf(xa, xb, cx)
                 for (y in ya until yb) {
                     work.add(xb - xa)
@@ -642,7 +708,7 @@ private class MaskStage private constructor(
                     if (style == MaskStyle.SMOOTH_FILL) smooth.prepareRow(y)
                     val row = (y - y0) * tw - x0
                     for (x in oa until ia) {
-                        bandPixel(tile, row, x, y, cx, rx, dy, ellipse, featherN, solid, oval, smooth)
+                        bandPixel(tile, row, x, y, cx, rx, dy, ellipse, 0f, 0f, featherN, solid, oval, smooth)
                     }
                     when (style) {
                         MaskStyle.SOLID -> tile.fill(OPAQUE or (solid and 0xFFFFFF), row + ia, row + ib)
@@ -656,7 +722,7 @@ private class MaskStage private constructor(
                         }
                     }
                     for (x in ib until ob) {
-                        bandPixel(tile, row, x, y, cx, rx, dy, ellipse, featherN, solid, oval, smooth)
+                        bandPixel(tile, row, x, y, cx, rx, dy, ellipse, 0f, 0f, featherN, solid, oval, smooth)
                     }
                 }
             }
@@ -676,12 +742,14 @@ private class MaskStage private constructor(
         rx: Float,
         dy: Float,
         ellipse: Boolean,
+        rhoX: Float,
+        rhoY: Float,
         featherN: Float,
         solid: Int,
         oval: GradientOvalFill,
         smooth: SmoothFill,
     ) {
-        val r = radiusAt(x, cx, rx, dy, ellipse)
+        val r = radiusAt(x, cx, rx, dy, ellipse, rhoX, rhoY)
         if (r >= 1f + featherN) return
         val e = when (config.style) {
             MaskStyle.SOLID -> solid
